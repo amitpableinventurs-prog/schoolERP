@@ -202,15 +202,20 @@ function CommandPalette({ links, onClose }) {
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(a + 1, results.length - 1)) }
     if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)) }
     if (e.key === 'Enter' && results[active]) go(results[active])
-    if (e.key === 'Escape') onClose()
   }
+  // Escape closes it wherever the focus is (not only while typing in the box).
+  useEffect(() => {
+    const onEsc = (e) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onEsc)
+    return () => window.removeEventListener('keydown', onEsc)
+  }, [onClose])
   return (
     <div className="modal-backdrop palette-backdrop" onMouseDown={onClose}>
       <div className="palette" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label="Command center">
         <div className="palette-search">
           <Search size={18} />
           <input autoFocus placeholder="Jump to a module…" value={q} onChange={(e) => { setQ(e.target.value); setActive(0) }} onKeyDown={onKey} />
-          <kbd>Esc</kbd>
+          <button type="button" className="palette-esc" onClick={onClose} aria-label="Close" title="Close (Esc)"><kbd>Esc</kbd></button>
         </div>
         <div className="palette-list">
           {results.map((l, i) => (

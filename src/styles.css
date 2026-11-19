@@ -219,6 +219,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .palette { width: 100%; max-width: 560px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.3); overflow: hidden; }
 .palette-search { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--border); color: var(--text-3); }
 .palette-search input { flex: 1; border: 0; background: none; outline: none; font-size: 16px; color: var(--text); }
+.palette-esc { padding: 0; border: 0; background: none; cursor: pointer; line-height: 0; }
+.palette-esc:hover kbd { color: var(--text); border-color: var(--text-3); }
 kbd { font: 600 11px/1 system-ui, sans-serif; padding: 3px 6px; border-radius: 5px; border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text-3); }
 .palette-list { max-height: 50vh; overflow-y: auto; padding: 6px; }
 .palette-list button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 10px; border: 0; background: none; border-radius: var(--radius-sm); cursor: pointer; text-align: left; font-weight: 500; }
@@ -290,6 +292,22 @@ kbd { font: 600 11px/1 system-ui, sans-serif; padding: 3px 6px; border-radius: 5
 }
 .textarea { height: auto; min-height: 90px; padding: 8px 10px; resize: vertical; }
 .input:focus, .select:focus, .textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+/* Password with a show/hide eye inside the box. */
+.pw-wrap { position: relative; width: 100%; }
+.pw-wrap .input { padding-right: 40px; }
+.pw-eye {
+  position: absolute; top: 50%; right: 4px; transform: translateY(-50%);
+  width: 32px; height: 28px; display: grid; place-items: center; padding: 0;
+  border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-3); cursor: pointer;
+}
+.pw-eye:hover { color: var(--text); background: var(--surface-2); }
+/* A button that looks like a text link. */
+.link-btn {
+  display: inline-flex; align-items: center; gap: 5px; padding: 2px 0;
+  border: 0; background: none; color: var(--accent); font: inherit; font-weight: 550; cursor: pointer;
+}
+.link-btn.small { font-size: 13px; }
+.link-btn:hover { text-decoration: underline; text-underline-offset: 3px; }
 .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .field > span { font-size: 12px; font-weight: 550; color: var(--text-2); }
 .field .hint { font-size: 11px; color: var(--text-3); }

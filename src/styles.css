@@ -666,12 +666,29 @@ a.kpi:hover { text-decoration: none; transform: translateY(-2px); box-shadow: 0 
 .cert-portrait .cert-line { display: inline; }
 .cert-portrait .cert-line + .cert-line::before { content: ' '; }
 .cert-name { display: block; font-family: 'Segoe Script', 'Brush Script MT', 'Lucida Handwriting', cursive; font-size: 2.2em; color: var(--c1); line-height: 1.35; margin: 0.25em 0; border-bottom: 0.12cqw solid color-mix(in srgb, var(--c2) 60%, transparent); padding: 0 4cqw; width: fit-content; margin-inline: auto; text-align: center; }
-.cert-signs { width: 100%; display: flex; justify-content: space-around; gap: 3cqw; margin-top: 2cqw; font-family: system-ui, sans-serif; font-size: 1.5cqw; font-weight: 600; color: #333; }
-.cert-landscape .cert-signs { font-size: 1.15cqw; margin-top: 1cqw; }
+.cert-signs { flex: 1; display: flex; justify-content: space-around; gap: 3cqw; font-family: system-ui, sans-serif; font-size: 1.5cqw; font-weight: 600; color: #333; }
+.cert-landscape .cert-signs { font-size: 1.15cqw; }
 .cert-signs > div { display: flex; flex-direction: column; align-items: center; min-width: 18cqw; }
 .cert-landscape .cert-signs > div { min-width: 14cqw; }
-.cert-sign-line { width: 100%; border-top: 0.12cqw solid #444; margin: 5cqw 0 0.6cqw; }
-.cert-landscape .cert-sign-line { margin-top: 3.5cqw; }
+.cert-sign-line { width: 100%; border-top: 0.12cqw solid #444; margin: 0.3cqw 0 0.6cqw; }
+.cert-sign-art { position: relative; width: 100%; height: 5.5cqw; display: flex; align-items: flex-end; justify-content: center; }
+.cert-landscape .cert-sign-art { height: 4cqw; }
+.cert-sign-img { max-width: 100%; max-height: 100%; object-fit: contain; mix-blend-mode: multiply; }
+.cert-seal { position: absolute; width: 8.5cqw; height: 8.5cqw; object-fit: contain; left: -5.5cqw; bottom: -2.5cqw; opacity: 0.85; transform: rotate(-10deg); mix-blend-mode: multiply; pointer-events: none; }
+.cert-landscape .cert-seal { width: 6.5cqw; height: 6.5cqw; left: -4.5cqw; bottom: -1.8cqw; }
+.cert-sign-name { font-weight: 700; color: #222; }
+.cert-foot { width: 100%; display: flex; align-items: flex-end; gap: 2cqw; margin-top: 2cqw; }
+.cert-landscape .cert-foot { margin-top: 1cqw; }
+.cert-qr { display: flex; flex-direction: column; align-items: center; gap: 0.4cqw; font-family: system-ui, sans-serif; font-size: 0.95cqw; color: #666; }
+.cert-qr-code { width: 8cqw; height: 8cqw; }
+.cert-landscape .cert-qr-code { width: 6cqw; height: 6cqw; }
+.cert-qr-code svg { display: block; width: 100%; height: 100%; }
+.cert-qr-sample { background: repeating-conic-gradient(#bbb 0 25%, transparent 0 50%) 0 0 / 1.6cqw 1.6cqw; opacity: 0.5; }
+.cert-logo-img { width: 8.5cqw; height: 8.5cqw; object-fit: contain; margin-top: 2cqw; }
+.cert-landscape .cert-logo-img { width: 6cqw; height: 6cqw; margin-top: 0.8cqw; }
+.cert-dsig { margin-top: 0.5cqw; display: inline-flex; align-items: center; gap: 0.5cqw; font-family: system-ui, sans-serif; font-size: 1.05cqw; color: #2f6b3d; }
+.cert-landscape .cert-dsig { font-size: 0.85cqw; }
+.cert-dsig svg { width: 1.3em; height: 1.3em; }
 .cert-verify { margin-top: 1.6cqw; font-family: system-ui, sans-serif; font-size: 1.1cqw; color: #777; }
 .cert-landscape .cert-verify { font-size: 0.85cqw; margin-top: 0.8cqw; }
 .cert-void { position: absolute; top: 45%; left: 50%; transform: translate(-50%, -50%) rotate(-24deg); font: 800 11cqw/1 system-ui, sans-serif; color: rgba(208, 59, 59, 0.28); border: 1cqw solid rgba(208, 59, 59, 0.28); padding: 1cqw 4cqw; border-radius: 2cqw; pointer-events: none; letter-spacing: 0.08em; }
@@ -865,3 +882,12 @@ a.kpi:hover { text-decoration: none; transform: translateY(-2px); box-shadow: 0 
   .mcal-legend { gap: 7px 10px; }
   .mcal-legend-item { font-size: 10px; }
 }
+
+/* Certificate signatures & seal */
+.sign-rows { display: flex; flex-direction: column; gap: 10px; }
+.sign-row { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(0, 1.6fr) auto; gap: 12px; align-items: center; padding: 10px; border: 1px solid var(--border); border-radius: 10px; }
+.sign-box { width: 150px; height: 60px; border: 1px dashed var(--border-strong); border-radius: 8px; display: grid; place-items: center; background: #fff; flex-shrink: 0; }
+.sign-box.seal { width: 70px; height: 70px; border-radius: 50%; }
+.sign-box img { max-width: 92%; max-height: 88%; object-fit: contain; }
+.sign-pad { width: 100%; max-width: 420px; height: 150px; border: 1px dashed var(--border-strong); border-radius: 8px; background: #fff; touch-action: none; cursor: crosshair; }
+@media (max-width: 640px) { .sign-row { grid-template-columns: 1fr; } }

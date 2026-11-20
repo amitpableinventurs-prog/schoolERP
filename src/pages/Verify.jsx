@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { BadgeCheck, Search, ShieldX } from 'lucide-react'
+import { BadgeCheck, Search, ShieldCheck, ShieldX } from 'lucide-react'
 import { fmtDate } from '../lib/format.js'
 import { useApi } from '../components/ui.jsx'
 
@@ -39,7 +39,7 @@ export default function Verify() {
           <div className={`verify-result ${d.valid ? 'good' : 'bad'}`}>
             {d.valid ? <BadgeCheck size={26} /> : <ShieldX size={26} />}
             <div style={{ flex: 1 }}>
-              <strong>{d.valid ? 'Genuine certificate' : 'This certificate has been revoked'}</strong>
+              <strong>{d.valid ? 'Genuine certificate' : d.status === 'tampered' ? 'This record was changed after it was signed — not genuine' : 'This certificate has been revoked'}</strong>
               <table className="verify-table">
                 <tbody>
                   <tr><th>Certificate</th><td>{d.heading}</td></tr>
@@ -48,6 +48,10 @@ export default function Verify() {
                   {d.className && <tr><th>Class</th><td>{d.className}</td></tr>}
                   <tr><th>Issued on</th><td>{fmtDate(d.issuedOn)}</td></tr>
                   <tr><th>Issued by</th><td>{d.institute}</td></tr>
+                  {d.signature?.status === 'valid' && (
+                    <tr><th>Digital signature</th><td><span className="row" style={{ gap: 4 }}><ShieldCheck size={14} /> Valid — signed by {d.institute}</span><div className="small muted mono">Key {d.signature.keyId}</div></td></tr>
+                  )}
+                  {['tampered', 'unknown-key'].includes(d.signature?.status) && <tr><th>Digital signature</th><td>Does not match the record</td></tr>}
                   {d.revokedReason && <tr><th>Reason</th><td>{d.revokedReason}</td></tr>}
                 </tbody>
               </table>

@@ -5,7 +5,7 @@ const { Schema } = mongoose
 
 // Desktop sync: deletes of synced records are remembered as tombstones so the other
 // side (central server / desktop app) can replay them.
-const NOT_TRACKED = ['ActivityLog', 'AutomationRule', 'Outbox', 'AutomationLog', 'SyncTombstone', 'SyncState', 'VehicleLocation', 'VehiclePing', 'StoredFile']
+const NOT_TRACKED = ['ActivityLog', 'AutomationRule', 'Outbox', 'AutomationLog', 'SyncTombstone', 'SyncState', 'VehicleLocation', 'VehiclePing', 'StoredFile', 'SigningKey']
 
 async function recordDeletes(Model, ids) {
   if (!ids?.length) return
@@ -78,6 +78,9 @@ export const Setting = model('Setting', new Schema({
   libraryLoanDays: { type: Number, default: 14 },
   libraryFinePerDay: { type: Number, default: 2 },
   libraryMaxBooks: { type: Number, default: 3 },
+  // Signature images printed on certificates, matched to a template's signatory titles.
+  signatures: [new Schema({ title: { type: String, trim: true }, name: { type: String, trim: true }, image: ref('StoredFile') }, { _id: false })],
+  seal: ref('StoredFile'), // round institute stamp printed beside the last signature
   migrations: [String], // one-time data migrations already applied
 }, opts))
 
@@ -358,7 +361,7 @@ export const StoredFile = model('StoredFile', new Schema({
   mime: { type: String, required: true },
   size: Number,
   data: { type: Buffer, required: true },
-  purpose: { type: String, enum: ['photo', 'homework', 'assignment', 'banner', 'logo', 'other'], default: 'other' },
+  purpose: { type: String, enum: ['photo', 'homework', 'assignment', 'banner', 'logo', 'signature', 'other'], default: 'other' },
   public: { type: Boolean, default: false }, // logo and banners: readable without the owner check
   student: ref('Student'), // whose photo / homework it is
   createdBy: ref('User'),
@@ -670,6 +673,13 @@ export const Certificate = model('Certificate', new Schema({
   style: { type: String, enum: CERT_STYLES, default: 'classic' },
   orientation: { type: String, enum: ['portrait', 'landscape'], default: 'portrait' },
   signatories: [String],
+  // Signatures and seal copied at issue time, so later changes do not alter old certificates.
+  signs: [new Schema({ title: String, name: String, image: ref('StoredFile') }, { _id: false })],
+  seal: ref('StoredFile'),
+  // Ed25519 signature of the certificate content with the institute's key (routes/certificates.js).
+  digitalSig: String,
+  sigKey: String,
+  signedAt: Date,
   extras: { type: Schema.Types.Mixed, default: {} },
   issuedOn: { type: String, required: true },
   issuedBy: ref('User'),
@@ -679,6 +689,13 @@ export const Certificate = model('Certificate', new Schema({
   revokedReason: String,
   revokedAt: Date,
 }, opts).index({ student: 1, createdAt: -1 }).index({ batch: 1, createdAt: -1 }))
+
+// The institute's key for signing certificates. Never synced to desktop apps.
+export const SigningKey = model('SigningKey', new Schema({
+  kid: { type: String, required: true, unique: true },
+  publicKey: { type: String, required: true },
+  privateKey: { type: String, required: true },
+}, opts))
 
 /* ── Payroll (salary structures, monthly payslips, advances) ── */
 

@@ -11,10 +11,10 @@ const router = Router()
 router.use(express.json({ limit: '12mb' }))
 
 const MB = 1024 * 1024
-const LIMITS = { photo: 3 * MB, logo: 2 * MB, banner: 4 * MB, homework: 8 * MB, assignment: 8 * MB, other: 8 * MB }
+const LIMITS = { photo: 3 * MB, logo: 2 * MB, signature: 1 * MB, banner: 4 * MB, homework: 8 * MB, assignment: 8 * MB, other: 8 * MB }
 const PUBLIC = new Set(['logo', 'banner'])
 const LABEL = { 'application/pdf': 'PDF', 'image/jpeg': 'JPG', 'image/png': 'PNG', 'image/webp': 'WEBP' }
-const IMAGES_ONLY = new Set(['photo', 'logo', 'banner'])
+const IMAGES_ONLY = new Set(['photo', 'logo', 'signature', 'banner'])
 
 // The real type of the bytes (the browser's claim is not trusted).
 function sniff(buf) {
@@ -74,6 +74,8 @@ router.post('/', requireAuth, asyncHandler(async (req, res) => {
 async function canRead(req, file) {
   const { role, id } = req.user
   if (isStaff(role) || String(file.createdBy) === id) return true
+  // Signatures and the seal are printed on certificates students and parents can open.
+  if (file.purpose === 'signature') return true
   const mine = role === 'student' ? [req.user.student] : await childIds(id)
   if (file.student && mine.includes(String(file.student))) return true
   if (file.purpose === 'assignment') {

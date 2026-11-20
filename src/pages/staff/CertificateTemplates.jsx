@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Award, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, Award, PenLine, Pencil, Plus, Trash2 } from 'lucide-react'
 import { api } from '../../lib/api.js'
 import { isAdmin, useAuth } from '../../lib/auth.jsx'
 import { CertificateDoc } from '../../components/Certificate.jsx'
+import { SignatureManager } from '../../components/SignatureManager.jsx'
 import { Async, Badge, Confirm, Empty, Field, Modal, PageHead, useAction, useApi } from '../../components/ui.jsx'
 
 const KIND_LABEL = { bonafide: 'Bonafide', character: 'Character', transfer: 'Transfer / Leaving', merit: 'Merit', appreciation: 'Appreciation', participation: 'Participation', completion: 'Course completion', custom: 'Custom' }
@@ -84,11 +85,13 @@ export default function CertificateTemplates() {
   const meta = useApi('/certificates/meta')
   const [editing, setEditing] = useState(null)
   const [deleting, setDeleting] = useState(null)
+  const [signing, setSigning] = useState(false)
   const [run, busy] = useAction()
   return (
     <>
       <PageHead title="Certificate templates" subtitle="Ready-made formats with fields that fill in automatically from the student record.">
         <Link className="btn" to="/certificates"><ArrowLeft size={16} /> Issued certificates</Link>
+        {admin && <button className="btn" onClick={() => setSigning(true)}><PenLine size={16} /> Signatures &amp; seal</button>}
         {admin && <button className="btn btn-primary" onClick={() => setEditing({})} disabled={!meta.data}><Plus size={16} /> New template</button>}
       </PageHead>
       <Async state={state}>{(rows) => rows.length ? (
@@ -118,6 +121,7 @@ export default function CertificateTemplates() {
         </div>
       ) : <Empty text="No templates." />}</Async>
       {editing && meta.data && <TemplateEditor template={editing._id ? editing : null} fields={meta.data.fields} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); state.reload() }} />}
+      {signing && <SignatureManager onClose={() => setSigning(false)} onSaved={() => setSigning(false)} />}
       {deleting && (
         <Confirm
           text={deleting.issued ? `“${deleting.name}” has been used ${deleting.issued} times, so it will be switched off instead of deleted.` : `Delete the template “${deleting.name}”?`}

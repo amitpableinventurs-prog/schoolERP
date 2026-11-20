@@ -54,7 +54,7 @@ function StudentPicker({ value, onChange }) {
 
 function IssueModal({ templates, initialTemplate, onClose, onIssued }) {
   const active = templates.filter((t) => t.active)
-  const [form, setForm] = useState({ template: initialTemplate || active[0]?._id || '', issuedOn: today(), extras: { conduct: 'good' }, shared: true, ignoreDues: false })
+  const [form, setForm] = useState({ template: initialTemplate || active[0]?._id || '', issuedOn: today(), extras: { conduct: 'good' }, shared: true, sign: true, ignoreDues: false })
   const [students, setStudents] = useState([])
   const [preview, setPreview] = useState(null)
   const [run, busy] = useAction()
@@ -63,11 +63,11 @@ function IssueModal({ templates, initialTemplate, onClose, onIssued }) {
   const setExtra = (k, v) => setForm({ ...form, extras: { ...form.extras, [k]: v } })
 
   // Live preview with the first chosen student (debounced).
-  const previewKey = JSON.stringify([form.template, form.issuedOn, form.extras, students[0]])
+  const previewKey = JSON.stringify([form.template, form.issuedOn, form.extras, form.sign, students[0]])
   useEffect(() => {
     if (!form.template) return undefined
     const t = setTimeout(() => {
-      api.post('/certificates/preview', { template: form.template, issuedOn: form.issuedOn, extras: form.extras, student: students[0] }).then(setPreview, () => {})
+      api.post('/certificates/preview', { template: form.template, issuedOn: form.issuedOn, extras: form.extras, sign: form.sign, student: students[0] }).then(setPreview, () => {})
     }, 350)
     return () => clearTimeout(t)
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -98,6 +98,7 @@ function IssueModal({ templates, initialTemplate, onClose, onIssued }) {
             ))}
           </div>
           <label className="check"><input type="checkbox" checked={form.shared} onChange={(e) => setForm({ ...form, shared: e.target.checked })} /> Show in student &amp; parent portal</label>
+          <label className="check"><input type="checkbox" checked={form.sign} onChange={(e) => setForm({ ...form, sign: e.target.checked })} /> Sign digitally (signature pictures, seal &amp; tamper-proof e-signature)</label>
           {template?.kind === 'transfer' && (
             <label className="check"><input type="checkbox" checked={form.ignoreDues} onChange={(e) => setForm({ ...form, ignoreDues: e.target.checked })} /> Issue even with pending dues</label>
           )}

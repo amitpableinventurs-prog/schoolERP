@@ -47,6 +47,9 @@ export default function CertificatePage() {
         {c.status === 'revoked' && (
           <div className="alert alert-error mb no-print">Revoked on {fmtDateTime(c.revokedAt)}{c.revokedReason ? ` — ${c.revokedReason}` : ''}</div>
         )}
+        {['tampered', 'unknown-key'].includes(c.signature?.status) && (
+          <div className="alert alert-error mb no-print">The digital signature does not match this record — it was changed after issue. The verification page shows it as not genuine. Revoke it and issue a fresh certificate.</div>
+        )}
         <div className="cert-page"><CertificateDoc data={c} /></div>
         <p className="small muted no-print" style={{ textAlign: 'center', marginTop: 12 }}>Issued by {c.issuedByName || '—'} · {fmtDateTime(c.createdAt)} · {c.shared ? 'Visible' : 'Hidden'} in the student / parent portal</p>
         {revoking && <RevokeModal cert={c} onClose={() => setRevoking(false)} onDone={() => { setRevoking(false); state.reload() }} />}

@@ -1,8 +1,9 @@
 // Certificates: templates with {{placeholders}}, bulk issue with serial numbers,
 // printable copies, revocation, and a public verification lookup.
+import crypto from 'node:crypto'
 import { Router } from 'express'
 import { allow } from '../auth.js'
-import { Certificate, CertificateTemplate, CERT_KINDS, CERT_STYLES, Setting, Student } from '../models.js'
+import { Certificate, CertificateTemplate, CERT_KINDS, CERT_STYLES, Setting, SigningKey, StoredFile, Student } from '../models.js'
 import { config } from '../config.js'
 import { feeSummaryByStudent, getSettings } from '../insights.js'
 import { asyncHandler, escapeRegex, httpError, pick, ymd } from '../util.js'
@@ -118,6 +119,63 @@ async function nextSerials(code, count) {
   return Array.from({ length: count }, (_, i) => `${prefix}${String(start + i).padStart(5, '0')}`)
 }
 
+/* ── Digital signature ──
+   Each certificate's content is signed with the institute's own Ed25519 key, kept
+   only on the central server. The verification page checks the signature, so a
+   record changed afterwards (name, text, date…) shows up as tampered. Certificates
+   issued on a desktop app are signed once they reach the server. */
+
+const canSign = config.mode !== 'desktop'
+const keyIdOf = (publicKey) => crypto.createHash('sha256').update(crypto.createPublicKey(publicKey).export({ type: 'spki', format: 'der' }))
+  .digest('hex').slice(0, 16).toUpperCase().match(/.{4}/g).join('-')
+
+async function signingKey() {
+  const have = await SigningKey.findOne().sort({ createdAt: 1 }).lean()
+  if (have) return have
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519', {
+    publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+  })
+  return (await SigningKey.create({ kid: keyIdOf(publicKey), publicKey, privateKey })).toObject()
+}
+
+// Everything printed on the certificate that matters (status is checked separately).
+const signedContent = (c) => Buffer.from(JSON.stringify([
+  'cert-v1', c.serialNo, String(c.student?._id || c.student), c.heading, c.body, c.issuedOn,
+  (c.signs || []).map((s) => [s.title || '', s.name || '', s.image ? String(s.image) : '']), c.seal ? String(c.seal) : '',
+]))
+
+function signWith(key, cert) {
+  return { digitalSig: crypto.sign(null, signedContent(cert), key.privateKey).toString('base64'), sigKey: key.kid, signedAt: new Date() }
+}
+
+// Older certificates (and ones made on a desktop app) get signed the first time they are opened here.
+async function ensureSigned(cert) {
+  if (cert.digitalSig || !canSign) return cert
+  const sig = signWith(await signingKey(), cert)
+  await Certificate.updateOne({ _id: cert._id, digitalSig: { $exists: false } }, { $set: sig })
+  return { ...cert, ...sig }
+}
+
+async function signatureStatus(cert) {
+  if (!cert.digitalSig) return { status: 'unsigned' }
+  const key = await SigningKey.findOne({ kid: cert.sigKey }).lean()
+  if (!key) return { status: 'unknown-key', keyId: cert.sigKey }
+  let ok
+  try { ok = crypto.verify(null, signedContent(cert), key.publicKey, Buffer.from(cert.digitalSig, 'base64')) } catch { ok = false }
+  return { status: ok ? 'valid' : 'tampered', keyId: cert.sigKey, signedAt: cert.signedAt }
+}
+
+// The configured signature for each signatory title of a template.
+function signsFor(signatories, settings) {
+  const byTitle = new Map((settings.signatures || []).filter((s) => s.title).map((s) => [s.title.trim().toLowerCase(), s]))
+  return (signatories || []).map((title) => {
+    const s = byTitle.get(String(title).trim().toLowerCase())
+    return { title, name: s?.name || undefined, image: s?.image || undefined }
+  })
+}
+
+const INSTITUTE_FIELDS = ['instituteName', 'tagline', 'address', 'phone', 'email', 'logo']
+
 const loadStudents = (ids) => Student.find({ _id: { $in: ids } }).populate('batch', 'name type').lean()
 
 /* ── Templates ── */
@@ -128,7 +186,29 @@ router.get('/certificates/meta', issuers, (req, res) => {
   res.json({ fields: CERT_FIELDS, extras: EXTRA_FIELDS, kinds: CERT_KINDS, styles: CERT_STYLES })
 })
 
-router.get('/certificates/templates', issuers, asyncHandler(async (req, res) => {
+/* ── Signatures & seal (images printed on certificates) ── */
+
+router.get('/certificates/signatures', issuers, asyncHandler(async (req, res) => {
+  const settings = await getSettings()
+  const titles = await CertificateTemplate.distinct('signatories', { active: true })
+  res.json({ signatures: settings.signatures || [], seal: settings.seal || null, titles: titles.sort() })
+}))
+
+router.put('/certificates/signatures', adminsOnly, asyncHandler(async (req, res) => {
+  const seen = new Set()
+  const signatures = [].concat(req.body.signatures || []).slice(0, 12).map((s) => ({
+    title: String(s?.title || '').trim().slice(0, 60), name: String(s?.name || '').trim().slice(0, 80) || undefined, image: s?.image || undefined,
+  })).filter((s) => s.title && !seen.has(s.title.toLowerCase()) && seen.add(s.title.toLowerCase()))
+  const seal = req.body.seal || null
+  const images = [...signatures.map((s) => s.image).filter(Boolean), ...(seal ? [seal] : [])].map(String)
+  if (images.some((id) => !/^[a-f\d]{24}$/i.test(id)) || images.length && (await StoredFile.countDocuments({ _id: { $in: images }, purpose: 'signature' })) !== new Set(images).size) {
+    throw httpError(422, 'Upload the signature picture again.')
+  }
+  const doc = await Setting.findOneAndUpdate({}, { signatures, seal }, { returnDocument: 'after', upsert: true, runValidators: true }).lean()
+  res.json({ signatures: doc.signatures, seal: doc.seal || null })
+}))
+
+router.get('/certificates/templates', issuers,asyncHandler(async (req, res) => {
   await ensureDefaults()
   const [list, counts] = await Promise.all([
     CertificateTemplate.find().sort({ active: -1, name: 1 }).lean(),
@@ -196,11 +276,13 @@ router.post('/certificates/preview', issuers, asyncHandler(async (req, res) => {
   const settings = await getSettings()
   const [student] = req.body.student ? await loadStudents([req.body.student]) : []
   const sample = student || { name: 'Student Name', guardianName: 'Guardian Name', admissionNo: 'ADM0001', gender: 'male', batch: { name: 'Class', type: 'school' } }
+  const signed = req.body.sign !== false
   res.json({
     heading: template.heading || 'Certificate', style: template.style, orientation: template.orientation, signatories: template.signatories,
     body: fillTemplate(String(template.body), sample, settings, req.body.extras, req.body.issuedOn || ymd()),
     serialNo: `${template.code}-${ymd().slice(0, 4)}-XXXXX`, issuedOn: req.body.issuedOn || ymd(), student: sample,
-    institute: pick(settings, ['instituteName', 'tagline', 'address', 'phone', 'email']),
+    signs: signed ? signsFor(template.signatories, settings) : undefined, seal: signed ? settings.seal : undefined, digitalSig: signed && canSign ? 'preview' : undefined,
+    institute: pick(settings, INSTITUTE_FIELDS),
   })
 }))
 
@@ -227,12 +309,20 @@ router.post('/certificates/issue', issuers, asyncHandler(async (req, res) => {
   const issuedOn = /^\d{4}-\d{2}-\d{2}$/.test(req.body.issuedOn || '') ? req.body.issuedOn : ymd()
   const extras = pick(req.body.extras || {}, EXTRA_FIELDS)
   const serials = await nextSerials(template.code, students.length)
-  const docs = students.map((s, i) => ({
-    serialNo: serials[i], template: template._id, kind: template.kind, student: s._id, batch: s.batch?._id,
-    heading: template.heading, body: fillTemplate(template.body, s, settings, extras, issuedOn),
-    style: template.style, orientation: template.orientation, signatories: template.signatories,
-    extras, issuedOn, issuedBy: req.user.id, issuedByName: req.user.name, shared: req.body.shared !== false,
-  }))
+  // Signature images and the seal (unless switched off), plus the content signature.
+  const signed = req.body.sign !== false
+  const signs = signed ? signsFor(template.signatories, settings) : []
+  const seal = signed ? settings.seal || undefined : undefined
+  const key = signed && canSign ? await signingKey() : null
+  const docs = students.map((s, i) => {
+    const doc = {
+      serialNo: serials[i], template: template._id, kind: template.kind, student: s._id, batch: s.batch?._id,
+      heading: template.heading, body: fillTemplate(template.body, s, settings, extras, issuedOn),
+      style: template.style, orientation: template.orientation, signatories: template.signatories, signs, seal,
+      extras, issuedOn, issuedBy: req.user.id, issuedByName: req.user.name, shared: req.body.shared !== false,
+    }
+    return key ? { ...doc, ...signWith(key, doc) } : doc
+  })
   const created = await Certificate.insertMany(docs)
   res.status(201).json({ name: `${template.name} × ${created.length}`, count: created.length, ids: created.map((c) => c._id), first: created[0]._id })
 }))
@@ -241,7 +331,8 @@ async function certificateData(id) {
   const cert = await Certificate.findById(id).populate({ path: 'student', select: 'name admissionNo guardianName batch', populate: { path: 'batch', select: 'name type' } }).lean()
   if (!cert) throw httpError(404, 'Certificate not found.')
   const settings = await getSettings()
-  return { ...cert, institute: pick(settings, ['instituteName', 'tagline', 'address', 'phone', 'email']) }
+  const signed = await ensureSigned(cert)
+  return { ...signed, signature: await signatureStatus(signed), institute: pick(settings, INSTITUTE_FIELDS) }
 }
 export { certificateData }
 
@@ -273,8 +364,11 @@ export const verifyCertificate = asyncHandler(async (req, res) => {
   const cert = serialNo && await Certificate.findOne({ serialNo }).populate({ path: 'student', select: 'name admissionNo batch', populate: { path: 'batch', select: 'name' } }).lean()
   if (!cert) return res.status(404).json({ valid: false, error: 'No certificate with this serial number.' })
   const settings = await getSettings()
+  // A record changed after it was signed is not genuine, even if it was never revoked.
+  const signature = await signatureStatus(await ensureSigned(cert))
+  const tampered = signature.status === 'tampered' || signature.status === 'unknown-key'
   res.json({
-    valid: cert.status === 'issued', status: cert.status, serialNo: cert.serialNo, heading: cert.heading,
+    valid: cert.status === 'issued' && !tampered, status: tampered ? 'tampered' : cert.status, signature, serialNo: cert.serialNo, heading: cert.heading,
     studentName: cert.student?.name, admissionNo: cert.student?.admissionNo, className: cert.student?.batch?.name,
     issuedOn: cert.issuedOn, revokedReason: cert.status === 'revoked' ? cert.revokedReason : undefined,
     institute: settings.instituteName,

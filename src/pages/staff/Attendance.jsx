@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CheckCheck, Save } from 'lucide-react'
+import { CheckCheck, Fingerprint, Save } from 'lucide-react'
 import { api, qs } from '../../lib/api.js'
 import { today } from '../../lib/format.js'
 import { Async, BatchSelect, Empty, PageHead, PctBadge, Tabs, useAction, useApi, useBatches } from '../../components/ui.jsx'
@@ -45,7 +45,10 @@ function MarkSheet({ data: d, batch, date, onSaved }) {
             <tbody>{d.students.map((s) => (
               <tr key={s._id}>
                 <td className="mono">{s.rollNo}</td>
-                <td><div className="cell-title">{s.name}</div><div className="cell-sub">{s.admissionNo}</div></td>
+                <td>
+                  <div className="cell-title">{s.name}</div>
+                  <div className="cell-sub">{s.admissionNo}{s.inTime && <span className="bio-in" title="First punch on the attendance machine / face kiosk"> · <Fingerprint size={11} /> in {s.inTime}</span>}</div>
+                </td>
                 <td className="num"><PctBadge value={s.pct30} /></td>
                 <td>
                   <div className="att-btns" role="radiogroup" aria-label={`Attendance for ${s.name}`}>

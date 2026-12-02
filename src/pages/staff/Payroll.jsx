@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Banknote, CheckCheck, Download, FileText, Pencil, Plus, RefreshCw, Trash2, Undo2, Users, Wallet } from 'lucide-react'
 import { api, qs } from '../../lib/api.js'
 import { money, monthName, today } from '../../lib/format.js'
+import { can, useAuth } from '../../lib/auth.jsx'
 import { Async, Confirm, Empty, Field, Modal, PageHead, SearchInput, Segmented, StatTile, StatusBadge, useAction, useApi, useToast } from '../../components/ui.jsx'
 
 const thisMonth = () => today().slice(0, 7)
@@ -54,7 +55,9 @@ function EditSlip({ slip, onClose, onSaved }) {
 }
 
 function GenerateModal({ month, onClose, onDone }) {
-  const [form, setForm] = useState({ month, workingDays: '', refreshDrafts: false })
+  const { user } = useAuth()
+  const attendance = can(user, 'staffAttendance')
+  const [form, setForm] = useState({ month, workingDays: '', refreshDrafts: false, useAttendance: attendance })
   const [run, busy] = useAction()
   const submit = async (e) => {
     e.preventDefault()
@@ -67,6 +70,12 @@ function GenerateModal({ month, onClose, onDone }) {
         <Field label="Month"><input className="input" type="month" value={form.month} onChange={(e) => setForm({ ...form, month: e.target.value })} required /></Field>
         <Field label="Working days" hint="Blank = all days of the month"><input className="input" type="number" min="1" max="31" value={form.workingDays} onChange={(e) => setForm({ ...form, workingDays: e.target.value })} /></Field>
         <label className="check" style={{ gridColumn: '1 / -1' }}><input type="checkbox" checked={form.refreshDrafts} onChange={(e) => setForm({ ...form, refreshDrafts: e.target.checked })} /> Recalculate existing drafts from the latest salary structures</label>
+        {attendance && (
+          <label className="check" style={{ gridColumn: '1 / -1' }}>
+            <input type="checkbox" checked={form.useAttendance} onChange={(e) => setForm({ ...form, useAttendance: e.target.checked })} />
+            Deduct loss-of-pay days from staff attendance (absent = 1, half day = ½, late marks as set in Biometric settings). Only staff who use biometric / staff attendance are affected.
+          </label>
+        )}
         <p className="small muted" style={{ gridColumn: '1 / -1' }}>Creates a draft payslip for every active staff member who doesn&apos;t have one this month. Staff who joined mid-month are paid from their joining date. Approved and paid payslips are never changed.</p>
       </form>
     </Modal>
@@ -209,7 +218,7 @@ export default function Payroll() {
         setGenerating(false)
         if (r.month !== month) setMonth(r.month)
         refresh()
-        say(`${monthName(r.month)}: ${r.created} payslip(s) created${r.refreshed ? `, ${r.refreshed} draft(s) recalculated` : ''}${r.skipped ? `, ${r.skipped} skipped (already generated, not joined yet or zero salary)` : ''}.`)
+        say(`${monthName(r.month)}: ${r.created} payslip(s) created${r.refreshed ? `, ${r.refreshed} draft(s) recalculated` : ''}${r.skipped ? `, ${r.skipped} skipped (already generated, not joined yet or zero salary)` : ''}${r.fromAttendance ? `. Paid days of ${r.fromAttendance} staff taken from attendance` : ''}.`)
       }} />}
       {editing && <EditSlip slip={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refresh() }} />}
       {paying && <PayModal slips={paying} onClose={() => setPaying(null)} onDone={(r) => { setPaying(null); refresh(); say(`Paid ${r.paid} staff — ${money(r.amount)}.`) }} />}

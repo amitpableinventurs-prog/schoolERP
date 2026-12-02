@@ -8,7 +8,8 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react()],
     // Fixed ports so this project doesn't collide with the other local projects.
-    server: { port: 5388, strictPort: true, proxy: { '/api': api } },
-    preview: { port: 5389, strictPort: true, proxy: { '/api': api } },
+    // /face-models: face-recognition weights for the face kiosk; /iclock: attendance machines.
+    server: { port: 5388, strictPort: true, proxy: { '/api': api, '/face-models': api, '/iclock': api } },
+    preview: { port: 5389, strictPort: true, proxy: { '/api': api, '/face-models': api, '/iclock': api } },
   }
 })

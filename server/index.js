@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { createRequire } from 'node:module'
 import express from 'express'
 import helmet from 'helmet'
 import cookieParser from 'cookie-parser'
@@ -24,6 +25,9 @@ import fileRoutes from './routes/files.js'
 import campusRoutes from './routes/campus.js'
 import libraryRoutes from './routes/library.js'
 import { gpsPublic, gpsStaff } from './routes/gps.js'
+import biometricRoutes from './routes/biometric.js'
+import { admsRoutes, kioskRoutes } from './routes/biometric-public.js'
+import { Setting } from './models.js'
 import { activityLogger } from './activity.js'
 import { ensureIndexes, runWithTenant } from './tenancy.js'
 import { loadSigningKeys } from './license.js'
@@ -74,6 +78,15 @@ app.use('/api', (req, res, next) => {
 })
 // Desktop apps sync through here (own body parser; the licence picks the institute).
 if (!desktop) app.use('/api/sync', syncRoutes)
+// eSSL / ZKTeco attendance machines push punches here (ADMS; fixed /iclock paths, plain text).
+if (!desktop) app.use('/iclock', admsRoutes)
+// Face-recognition model files for the face kiosk and face enrolment (from the npm package).
+try {
+  const modelDir = path.join(path.dirname(createRequire(import.meta.url).resolve('@vladmandic/face-api/package.json')), 'model')
+  app.use('/face-models', express.static(modelDir, { maxAge: '7d', fallthrough: false }))
+} catch {
+  console.warn('[biometric] @vladmandic/face-api is not installed - the face kiosk will not work.')
+}
 // File uploads have their own, larger body limit (see routes/files.js).
 const smallJson = express.json({ limit: '2mb' })
 app.use((req, res, next) => (req.path.startsWith('/api/files') ? next() : smallJson(req, res, next)))
@@ -103,6 +116,8 @@ app.get('/api/verify/:serial', (req, res, next) => {
 
 // Bus positions from drivers' phones and GPS trackers (no login; the tracking token identifies the bus).
 if (!desktop) app.use('/api/gps', gpsPublic)
+// The face kiosk at the gate (no login; the token in its link identifies the kiosk).
+if (!desktop) app.use('/api/kiosk', kioskRoutes)
 
 // Uploaded files: public ones (logo, banners) without login, the rest checked per file.
 app.use('/api/files', fileRoutes)
@@ -123,6 +138,7 @@ app.use('/api', requireAuth, financeRoutes)
 app.use('/api', requireAuth, certificateRoutes)
 app.use('/api', requireAuth, campusRoutes)
 app.use('/api', requireAuth, libraryRoutes)
+app.use('/api', requireAuth, biometricRoutes)
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }))
 
 // In production this server also serves the built React app.
@@ -150,6 +166,22 @@ app.use((error, req, res, next) => {
   res.status(500).json({ error: 'Something went wrong on our side. Please try again.' })
 })
 
+// Modules released after the main institute was set up are switched on for it once;
+// after that the owner console decides (switching one off again sticks).
+const NEW_MODULES = ['biometric']
+async function offerNewModules(main) {
+  const missing = NEW_MODULES.filter((m) => main.modules && !main.modules.includes(m))
+  if (!missing.length) return
+  await runWithTenant(tenantCtx(main), async () => {
+    const done = (await Setting.findOne({}, 'migrations').lean())?.migrations || []
+    const todo = missing.filter((m) => !done.includes(`module-${m}`))
+    if (!todo.length) return
+    await Tenant.updateOne({ _id: main._id }, { $addToSet: { modules: { $each: todo } } })
+    await Setting.updateOne({}, { $addToSet: { migrations: { $each: todo.map((m) => `module-${m}`) } } })
+    console.log(`[platform] Switched on new module(s) for the main institute: ${todo.join(', ')}`)
+  })
+}
+
 // Runs fn once per active institute (central server).
 async function eachTenant(fn, module) {
   for (const tenant of await Tenant.find({ status: 'active' }).lean()) {
@@ -168,6 +200,7 @@ try {
     // The database in MONGODB_URI is the "main" institute; the others come from the owner console.
     const main = await ensureMainTenant()
     await initTenant(main, { admin: config.auth.initialAdmin, demo: process.env.SEED_DEMO !== 'false' })
+    await offerNewModules(main)
     for (const tenant of await Tenant.find({ isMain: { $ne: true }, status: 'active' }).lean()) await initTenant(tenant)
   }
 } catch (error) {

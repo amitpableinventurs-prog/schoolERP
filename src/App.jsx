@@ -71,6 +71,13 @@ const Staff = {
   Banners: page(() => import('./pages/staff/Banners.jsx')),
   Library: page(() => import('./pages/staff/LibraryPage.jsx')),
   ResetRequests: page(() => import('./pages/staff/ResetRequests.jsx')),
+  BiometricToday: page(() => import('./pages/staff/BiometricToday.jsx')),
+  BiometricDevices: page(() => import('./pages/staff/BiometricDevices.jsx')),
+  BiometricPeople: page(() => import('./pages/staff/BiometricPeople.jsx')),
+  BiometricPunches: page(() => import('./pages/staff/BiometricPunches.jsx')),
+  BiometricSettings: page(() => import('./pages/staff/BiometricSettings.jsx')),
+  StaffAttendance: page(() => import('./pages/staff/StaffAttendance.jsx')),
+  MyAttendance: page(() => import('./pages/staff/MyStaffAttendance.jsx')),
 }
 const Portal = {
   Home: page(() => import('./pages/portal/Home.jsx')),
@@ -102,6 +109,7 @@ const Portal = {
 const Verify = page(() => import('./pages/Verify.jsx'))
 const ResetPassword = page(() => import('./pages/ResetPassword.jsx'))
 const DriverTrack = page(() => import('./pages/DriverTrack.jsx'))
+const Kiosk = page(() => import('./pages/Kiosk.jsx'))
 const OwnerApp = page(() => import('./pages/owner/Owner.jsx'))
 const Parent = {
   Home: page(() => import('./pages/parent/ParentHome.jsx')),
@@ -184,6 +192,13 @@ function StaffRoutes() {
         <Route path="banners" element={g('notices', <S.Banners />)} />
         <Route path="library" element={g('library', <S.Library />)} />
         <Route path="reset-requests" element={g('resetRequests', <S.ResetRequests />)} />
+        <Route path="biometric" element={g('biometric', <S.BiometricToday />)} />
+        <Route path="biometric/devices" element={g('biometric', <S.BiometricDevices />)} />
+        <Route path="biometric/people" element={g('biometric', <S.BiometricPeople />)} />
+        <Route path="biometric/punches" element={g('biometric', <S.BiometricPunches />)} />
+        <Route path="biometric/settings" element={g('biometric', <S.BiometricSettings />)} />
+        <Route path="staff-attendance" element={g('staffAttendance', <S.StaffAttendance />)} />
+        <Route path="my-attendance" element={g('myAttendance', <S.MyAttendance />)} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
@@ -328,6 +343,14 @@ export default function App() {
     return (
       <Suspense fallback={<Loading />}>
         <Routes><Route path="/track/:token" element={<DriverTrack />} /></Routes>
+      </Suspense>
+    )
+  }
+  // The face-recognition kiosk at the gate needs no login (the token identifies the kiosk).
+  if (pathname.startsWith('/kiosk/')) {
+    return (
+      <Suspense fallback={<Loading />}>
+        <Routes><Route path="/kiosk/:token" element={<Kiosk />} /></Routes>
       </Suspense>
     )
   }

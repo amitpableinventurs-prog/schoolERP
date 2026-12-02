@@ -2,6 +2,7 @@ import {
   Activity, Award, BookOpen, BookText, Bot, Bus, CalendarCheck, CalendarDays, CalendarRange, FileStack, GalleryHorizontal, IdCard, KeyRound, Library, Scale, CalendarX2, ChartPie, ClipboardCheck, ClipboardList, Contact, FileQuestion, FileText,
   GraduationCap, HandCoins, IndianRupee, LayoutDashboard, Layers, Map, Megaphone, MessageCircleQuestion, Monitor, MonitorPlay, Navigation, Receipt, Route as RouteIcon,
   Settings, ScrollText, ShieldAlert, ShieldCheck, SlidersHorizontal, Timer, UserCog, Users, Wallet, Workflow,
+  Fingerprint, Cpu, ScanFace, ListChecks, Settings2, UserCheck, CalendarClock,
 } from 'lucide-react'
 import { can } from './auth.jsx'
 
@@ -22,6 +23,13 @@ const M = {
   salaryStructures: { to: '/payroll/structures', label: 'Salary Structures', icon: SlidersHorizontal, section: 'payroll', cat: 'Finance', color: 'indigo' },
   advances: { to: '/payroll/advances', label: 'Advances & Loans', icon: HandCoins, section: 'payroll', cat: 'Finance', color: 'pink' },
   myPayslips: { to: '/payslips', label: 'My Payslips', icon: FileText, section: 'myPayslips', cat: 'Admin', color: 'green' },
+  biometric: { to: '/biometric', label: 'Biometric Live', icon: Fingerprint, section: 'biometric', end: true, cat: 'Operations', color: 'teal' },
+  bioDevices: { to: '/biometric/devices', label: 'Machines & Kiosks', icon: Cpu, section: 'biometric', cat: 'Operations', color: 'slate' },
+  bioPeople: { to: '/biometric/people', label: 'Enrolment', icon: ScanFace, section: 'biometric', cat: 'Operations', color: 'violet' },
+  bioPunches: { to: '/biometric/punches', label: 'Punch Log', icon: ListChecks, section: 'biometric', cat: 'Operations', color: 'blue' },
+  bioSettings: { to: '/biometric/settings', label: 'Shifts & Rules', icon: Settings2, section: 'biometric', cat: 'Admin', color: 'orange' },
+  staffAttendance: { to: '/staff-attendance', label: 'Staff Attendance', icon: UserCheck, section: 'staffAttendance', cat: 'Operations', color: 'green' },
+  myAttendance: { to: '/my-attendance', label: 'My Attendance', icon: CalendarClock, section: 'myAttendance', cat: 'Admin', color: 'teal' },
   students: { to: '/students', label: 'Students', icon: Users, section: 'students', cat: 'Students', color: 'blue' },
   batches: { to: '/batches', label: 'Classes & Batches', icon: Layers, section: 'batches', cat: 'Students', color: 'indigo' },
   leaves: { to: '/leaves', label: 'Leave Requests', icon: CalendarX2, section: 'leaves', count: 'leaves', cat: 'Students', color: 'pink' },
@@ -70,8 +78,9 @@ export const STAFF_MENU = [
     { label: 'Learning (LMS)', icon: MonitorPlay, children: [M.lms, M.assignments] },
     { label: 'Certificates', icon: Award, children: [M.certificates, M.certTemplates] },
     { label: 'Transport', icon: Bus, children: [M.transport, M.transportLive, M.vehicles, M.routes, M.transportStudents, M.transportAttendance] },
+    { label: 'Biometric Attendance', icon: Fingerprint, children: [M.biometric, M.staffAttendance, M.bioPunches, M.bioPeople, M.bioDevices, M.bioSettings] },
     { label: 'Front Office', icon: Contact, children: [M.leads, M.notices, M.banners] },
-    { label: 'Human Resource', icon: UserCog, children: [M.staff, M.myPayslips] },
+    { label: 'Human Resource', icon: UserCog, children: [M.staff, M.myAttendance, M.myPayslips] },
     { label: 'System', icon: Settings, children: [M.automation, M.settings] },
   ] },
 ]
@@ -97,6 +106,7 @@ export const QUICK_ADD = [
   { to: '/fees', label: 'Collect fee', icon: IndianRupee, section: 'fees' },
   { to: '/finance/ledger?add=expense', label: 'Record expense', icon: BookText, section: 'finance' },
   { to: '/attendance', label: 'Mark attendance', icon: ClipboardCheck, section: 'attendance' },
+  { to: '/my-attendance', label: 'Punch in / out', icon: Fingerprint, section: 'myAttendance' },
   { to: '/notices', label: 'Post notice', icon: Megaphone, section: 'notices' },
   { to: '/leads', label: 'New enquiry', icon: Contact, section: 'leads' },
   { to: '/tests/new', label: 'Create online test', icon: Timer, section: 'tests' },

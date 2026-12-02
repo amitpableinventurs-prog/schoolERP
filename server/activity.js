@@ -7,7 +7,7 @@ import { bindTenant } from './tenancy.js'
 const VERB = { POST: 'create', PUT: 'update', PATCH: 'update', DELETE: 'delete' }
 
 // Read-only AI helpers and chat are not changes; skip them to keep the log useful.
-const SKIP = [/^\/certificates\/preview$/, /^\/ai\/chat$/, /^\/ai\/risk-plan\//, /^\/notices\/ai-draft$/, /^\/tests\/ai-generate$/, /^\/leads\/[^/]+\/ai-message$/, /^\/auth\/login$/, /^\/files$/]
+const SKIP = [/^\/certificates\/preview$/, /^\/ai\/chat$/, /^\/ai\/risk-plan\//, /^\/notices\/ai-draft$/, /^\/tests\/ai-generate$/, /^\/leads\/[^/]+\/ai-message$/, /^\/auth\/login$/, /^\/files$/, /^\/my-attendance\/(phone|punch)\/options$/]
 const UPDATES = [/^\/payroll\/(approve|unapprove|pay)$/,/^\/certificates\/[^/]+\/(revoke|share)$/, /^\/students\/[^/]+\/(reset-password|parent-login)$/, /^\/leads\/[^/]+\/(followups|convert)$/, /^\/outbox\/bulk$/, /^\/automation\/rules\/[^/]+\/run$/, /^\/automation\/run-all$/, /^\/auth\/password$/, /^\/desktop-apps\/[^/]+\/(reset-device|renew)$/]
 const AI = [/^\/papers\/generate$/, /^\/exams\/[^/]+\/ai-remarks$/, /^\/doubts\/[^/]+\/ai-answer$/]
 
@@ -18,6 +18,7 @@ const MODULE = {
   automation: 'Automation', outbox: 'Outbox', courses: 'LMS courses', assignments: 'Assignments', leaves: 'Leave requests',
   certificates: 'Certificates', transport: 'Transport', payroll: 'Payroll', finance: 'Finance',
   'desktop-apps': 'Desktop apps', calendar: 'Calendar', banners: 'Banners', library: 'Library', 'reset-requests': 'Password requests',
+  biometric: 'Biometric', 'staff-attendance': 'Staff attendance', 'my-attendance': 'My attendance',
 }
 
 const NOUN = {

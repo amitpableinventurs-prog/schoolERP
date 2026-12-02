@@ -8,6 +8,7 @@ export const PLATFORM_MODULES = [
   { key: 'fees', label: 'Fees & Collection', desc: 'Fee plans, installments, receipts' },
   { key: 'finance', label: 'Finance', desc: 'Income, expenses and finance overview' },
   { key: 'payroll', label: 'Payroll', desc: 'Salary structures, payslips, advances' },
+  { key: 'biometric', label: 'Biometric Attendance', desc: 'eSSL/ZKTeco machines, face kiosk, phone fingerprint punches, staff attendance' },
   { key: 'transport', label: 'Transport', desc: 'Vehicles, routes, trip attendance, transport fees' },
   { key: 'certificates', label: 'Certificates', desc: 'Templates, issue, public verification' },
   { key: 'crm', label: 'Admissions CRM', desc: 'Enquiries and follow-ups' },
@@ -25,6 +26,7 @@ export const SECTION_MODULE = {
   fees: 'fees',
   finance: 'finance',
   payroll: 'payroll', myPayslips: 'payroll',
+  biometric: 'biometric', staffAttendance: 'biometric', myAttendance: 'biometric',
   transport: 'transport', transportFees: 'transport',
   certificates: 'certificates',
   leads: 'crm',
@@ -40,6 +42,7 @@ const API_MODULE = {
   fees: 'fees',
   finance: 'finance',
   payroll: 'payroll',
+  biometric: 'biometric', 'staff-attendance': 'biometric', 'my-attendance': 'biometric', kiosk: 'biometric',
   transport: 'transport', gps: 'transport',
   certificates: 'certificates',
   leads: 'crm',
@@ -69,6 +72,8 @@ export const MODULE_COLLECTIONS = {
   // The finance overview also reads fees, payroll and transport invoices.
   finance: ['FinanceEntry', 'FeeInstallment', 'Payment', 'Payslip', 'SalaryAdvance', 'TransportInvoice'],
   payroll: ['SalaryStructure', 'Payslip', 'SalaryAdvance'],
+  // Machines, face templates and phone keys stay on the central server.
+  biometric: ['Punch', 'StaffAttendance'],
   transport: ['Vehicle', 'TransportRoute', 'TransportAssignment', 'TransportAttendance', 'TransportInvoice', 'TransportRequest'],
   certificates: ['CertificateTemplate', 'Certificate'],
   crm: ['Lead'],

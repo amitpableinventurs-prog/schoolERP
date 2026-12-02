@@ -37,12 +37,16 @@ router.get('/attendance', staffOnly, asyncHandler(async (req, res) => {
     Student.find({ batch, status: 'active' }).sort({ rollNo: 1, name: 1 }).lean(),
     Attendance.find({ batch, date }).lean(),
   ])
-  const byStudent = Object.fromEntries(marked.map((m) => [String(m.student), m.status]))
+  const byStudent = Object.fromEntries(marked.map((m) => [String(m.student), m]))
   const summary = await attendanceSummary({ studentIds: students.map((s) => s._id) })
   res.json({
     date,
     alreadyMarked: marked.length > 0,
-    students: students.map((s) => ({ _id: s._id, name: s.name, admissionNo: s.admissionNo, rollNo: s.rollNo, status: byStudent[String(s._id)] || null, pct30: summary.get(String(s._id))?.pct ?? null })),
+    students: students.map((s) => {
+      const m = byStudent[String(s._id)]
+      // inTime: first biometric punch (machine / face kiosk) that day.
+      return { _id: s._id, name: s.name, admissionNo: s.admissionNo, rollNo: s.rollNo, status: m?.status || null, inTime: m?.inTime || null, biometric: m?.source === 'biometric', pct30: summary.get(String(s._id))?.pct ?? null }
+    }),
   })
 }))
 

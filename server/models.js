@@ -5,7 +5,7 @@ const { Schema } = mongoose
 
 // Desktop sync: deletes of synced records are remembered as tombstones so the other
 // side (central server / desktop app) can replay them.
-const NOT_TRACKED = ['ActivityLog', 'AutomationRule', 'Outbox', 'AutomationLog', 'SyncTombstone', 'SyncState', 'VehicleLocation', 'VehiclePing', 'StoredFile', 'SigningKey']
+const NOT_TRACKED = ['ActivityLog', 'AutomationRule', 'Outbox', 'AutomationLog', 'SyncTombstone', 'SyncState', 'VehicleLocation', 'VehiclePing', 'StoredFile', 'SigningKey', 'BiometricDevice', 'FaceProfile', 'PhoneCredential']
 
 async function recordDeletes(Model, ids) {
   if (!ids?.length) return
@@ -81,6 +81,8 @@ export const Setting = model('Setting', new Schema({
   // Signature images printed on certificates, matched to a template's signatory titles.
   signatures: [new Schema({ title: { type: String, trim: true }, name: { type: String, trim: true }, image: ref('StoredFile') }, { _id: false })],
   seal: ref('StoredFile'), // round institute stamp printed beside the last signature
+  // Biometric attendance rules (shifts, late / half day, campus locations…); defaults in biometric.js.
+  biometric: Schema.Types.Mixed,
   migrations: [String], // one-time data migrations already applied
 }, opts))
 
@@ -95,7 +97,12 @@ export const Staff = model('Staff', new Schema({
   joiningDate: String,
   wings: wingsField,
   status: { type: String, enum: ['active', 'inactive'], default: 'active' },
-}, opts))
+  // Biometric attendance: user ID on the fingerprint / face machine, shift, and whether
+  // phone punches count outside the campus (drivers, field staff).
+  bioId: { type: String, trim: true },
+  shift: String,
+  punchAnywhere: { type: Boolean, default: false },
+}, opts).index({ bioId: 1 }, { unique: true, partialFilterExpression: { bioId: { $type: 'string' } } }))
 
 export const Batch = model('Batch', new Schema({
   name: { type: String, required: true, trim: true },
@@ -136,13 +143,16 @@ export const Student = model('Student', new Schema({
   admissionDate: String,
   status: { type: String, enum: ['active', 'inactive', 'passed', 'dropped'], default: 'active' },
   notes: String,
-}, opts))
+  bioId: { type: String, trim: true }, // user ID on the fingerprint / face machine
+}, opts).index({ bioId: 1 }, { unique: true, partialFilterExpression: { bioId: { $type: 'string' } } }))
 
 export const Attendance = model('Attendance', new Schema({
   student: { ...ref('Student'), required: true },
   batch: { ...ref('Batch'), required: true },
   date: { type: String, required: true },
   status: { type: String, enum: ['P', 'A', 'L'], required: true }, // present, absent, leave
+  source: { type: String, enum: ['biometric'] }, // set when a punch marked it (empty = by hand)
+  inTime: String, // HH:MM of the first biometric punch that day
 }, opts).index({ student: 1, date: 1 }, { unique: true }).index({ batch: 1, date: 1 }))
 
 export const FeeInstallment = model('FeeInstallment', new Schema({
@@ -787,6 +797,107 @@ export const FinanceEntry = model('FinanceEntry', new Schema({
   createdBy: ref('User'),
   createdByName: String,
 }, opts).index({ date: -1 }).index({ type: 1, category: 1 }))
+
+/* ── Biometric attendance (staff + students) ── */
+
+// A fingerprint / face machine (eSSL, ZKTeco… pushing over ADMS) or a face-recognition
+// kiosk (a tablet / PC browser opening /kiosk/<token>). Central server only.
+export const BiometricDevice = model('BiometricDevice', new Schema({
+  name: { type: String, required: true, trim: true },
+  kind: { type: String, enum: ['essl', 'kiosk'], required: true },
+  serialNo: { type: String, trim: true, uppercase: true }, // machine SN (essl)
+  token: String, // kiosk link
+  location: String,
+  wings: wingsField,
+  status: { type: String, enum: ['active', 'pending', 'disabled'], default: 'active' }, // pending = unknown machine knocking
+  acceptFrom: String, // YYYY-MM-DD: older punches in the machine's memory are ignored
+  lastSeenAt: Date,
+  lastIp: String,
+  info: Schema.Types.Mixed, // firmware, user / fingerprint / log counts reported by the machine
+  // ADMS bookkeeping: upload stamps, server → machine commands, user names typed on the machine.
+  attStamp: String,
+  opStamp: String,
+  legacy: { type: Boolean, default: false }, // older firmware: DATA USER instead of DATA UPDATE USERINFO
+  cmdSeq: { type: Number, default: 0 },
+  commands: [new Schema({
+    id: Number,
+    cmd: String,
+    label: String,
+    status: { type: String, enum: ['queued', 'sent', 'done', 'failed'], default: 'queued' },
+    tries: { type: Number, default: 0 },
+    sentAt: Date,
+    doneAt: Date,
+    result: String,
+  }, { _id: false })],
+  deviceUsers: Schema.Types.Mixed, // { PIN: name } as typed on the machine
+  createdBy: String,
+}, opts)
+  .index({ serialNo: 1 }, { unique: true, partialFilterExpression: { serialNo: { $type: 'string' } } })
+  .index({ token: 1 }, { unique: true, partialFilterExpression: { token: { $type: 'string' } } }))
+
+// Every punch from any source. A staff member's day is computed from these; a student's
+// first punch of the day marks them present.
+export const Punch = model('Punch', new Schema({
+  staff: ref('Staff'),
+  student: ref('Student'),
+  bioId: String, // machine user ID (kept for punches of IDs not yet linked to anyone)
+  at: { type: Date, required: true },
+  date: { type: String, required: true }, // institute-local YYYY-MM-DD
+  time: { type: String, required: true }, // HH:MM:SS
+  source: { type: String, enum: ['device', 'face', 'phone', 'manual'], required: true },
+  device: ref('BiometricDevice'),
+  verify: String, // fingerprint / face / card / password / passkey…
+  lat: Number,
+  lng: Number,
+  accuracy: Number,
+  distance: Number, // metres from the nearest campus location (phone)
+  score: Number, // face match distance (lower = closer)
+  note: String,
+  by: String, // who entered a manual punch
+}, opts)
+  .index({ date: 1, at: -1 })
+  .index({ staff: 1, date: 1 })
+  .index({ student: 1, date: 1 })
+  .index({ device: 1, bioId: 1, at: 1 }, { unique: true, partialFilterExpression: { source: 'device' } }))
+
+// One row per staff member per day. The status comes from the punches (P / HD) unless it
+// was set by hand (manual), e.g. leave or a correction.
+export const StaffAttendance = model('StaffAttendance', new Schema({
+  staff: { ...ref('Staff'), required: true },
+  date: { type: String, required: true },
+  status: { type: String, enum: ['P', 'HD', 'A', 'L'], required: true }, // present, half day, absent, leave
+  in: String, // HH:MM
+  out: String,
+  workedMinutes: Number,
+  lateMinutes: { type: Number, default: 0 },
+  earlyMinutes: { type: Number, default: 0 },
+  punches: { type: Number, default: 0 },
+  manual: { type: Boolean, default: false },
+  note: String,
+  by: String,
+}, opts).index({ staff: 1, date: 1 }, { unique: true }).index({ date: 1 }))
+
+// Face templates: 128-number descriptors computed in the browser (face-api), never photos.
+export const FaceProfile = model('FaceProfile', new Schema({
+  staff: ref('Staff'),
+  student: ref('Student'),
+  descriptors: { type: [[Number]], required: true },
+  by: String,
+}, opts)
+  .index({ staff: 1 }, { unique: true, partialFilterExpression: { staff: { $type: 'objectId' } } })
+  .index({ student: 1 }, { unique: true, partialFilterExpression: { student: { $type: 'objectId' } } }))
+
+// A staff member's phone registered for fingerprint punches (WebAuthn credential).
+export const PhoneCredential = model('PhoneCredential', new Schema({
+  user: { ...ref('User'), required: true },
+  staff: { ...ref('Staff'), required: true },
+  credId: { type: String, required: true, unique: true }, // base64url
+  publicKey: { type: Buffer, required: true },
+  counter: { type: Number, default: 0 },
+  transports: [String],
+  name: String,
+  lastUsedAt: Date,
+}, opts).index({ staff: 1 }))
 
 /* ── Live bus tracking (central server only, never synced to desktops) ── */
 

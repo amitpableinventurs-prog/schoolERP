@@ -8,6 +8,8 @@ import { getSettings } from '../insights.js'
 import { asyncHandler, escapeRegex, httpError, pick, ymd } from '../util.js'
 import { wingsListFilter } from '../scope.js'
 import { seriesTag } from '../desktop.js'
+import { staffMonth } from '../biometric.js'
+import { hasModule } from '../../shared/modules.js'
 
 const router = Router()
 const payroll = allow('accountant')
@@ -213,6 +215,19 @@ router.post('/payroll/generate', payroll, asyncHandler(async (req, res) => {
   const slipOf = Object.fromEntries(existing.map((p) => [String(p.staff), p]))
   let seq = await Payslip.countDocuments({ month })
 
+  // Loss-of-pay days from the staff attendance register (absent, half days, late marks),
+  // for staff who use biometric / staff attendance at all.
+  const lopOf = new Map()
+  if (req.body.useAttendance && hasModule(req.modules, 'biometric')) {
+    for (const row of (await staffMonth(staffList, month)).rows) if (row.tracked) lopOf.set(String(row.staff._id), row.totals.lop)
+  }
+  const paidDaysFor = (staff, days) => {
+    let paid = days
+    if (staff.joiningDate?.slice(0, 7) === month) paid = Math.max(0, days - (Number(staff.joiningDate.slice(8, 10)) - 1))
+    const lop = lopOf.get(String(staff._id))
+    return lop != null ? Math.max(0, paid - lop) : paid
+  }
+
   let created = 0
   let refreshed = 0
   let skipped = 0
@@ -223,14 +238,14 @@ router.post('/payroll/generate', payroll, asyncHandler(async (req, res) => {
     const old = slipOf[String(staff._id)]
     if (old) {
       if (old.status !== 'draft' || !req.body.refreshDrafts) { skipped++; continue }
-      const calc = computeSlip({ structure, workingDays: old.workingDays, paidDays: old.paidDays, additions: old.additions, extraDeductions: old.extraDeductions, advanceRecovery: await recoveryFor(staff._id) })
-      Object.assign(old, calc, { structure, staffName: staff.name, designation: staff.designation, department: staff.department, wings: staff.wings || [] })
+      const paid = lopOf.has(String(staff._id)) ? paidDaysFor(staff, old.workingDays) : old.paidDays
+      const calc = computeSlip({ structure, workingDays: old.workingDays, paidDays: paid, additions: old.additions, extraDeductions: old.extraDeductions, advanceRecovery: await recoveryFor(staff._id) })
+      Object.assign(old, calc, { paidDays: paid, structure, staffName: staff.name, designation: staff.designation, department: staff.department, wings: staff.wings || [] })
       await old.save()
       refreshed++
       continue
     }
-    let paidDays = workingDays
-    if (staff.joiningDate?.slice(0, 7) === month) paidDays = Math.max(0, workingDays - (Number(staff.joiningDate.slice(8, 10)) - 1))
+    const paidDays = paidDaysFor(staff, workingDays)
     const calc = computeSlip({ structure, workingDays, paidDays, advanceRecovery: await recoveryFor(staff._id) })
     if (!calc.gross) { skipped++; continue }
     for (let attempt = 0; ; attempt++) {
@@ -257,7 +272,7 @@ router.post('/payroll/generate', payroll, asyncHandler(async (req, res) => {
       }
     }
   }
-  res.json({ month, workingDays, created, refreshed, skipped, staff: staffList.length })
+  res.json({ month, workingDays, created, refreshed, skipped, staff: staffList.length, fromAttendance: lopOf.size })
 }))
 
 router.get('/payroll/payslips/:id', payroll, asyncHandler(async (req, res) => {

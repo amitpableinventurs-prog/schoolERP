@@ -103,10 +103,10 @@ export const config = {
     const models = {
       anthropic: env('AI_MODEL', 'claude-opus-5-5'),
       openai: env('OPENAI_MODEL', 'gpt-4o-mini'),
-      gemini: env('GEMINI_MODEL', 'gemini-3.8-flash'),
+      gemini: env('GEMINI_MODEL', 'gemini-3.5-flash'),
     }
     // Used when the main model is overloaded or out of quota.
-    const fallbacks = { openai: env('OPENAI_FALLBACK_MODEL'), gemini: env('GEMINI_FALLBACK_MODEL', 'gemini-3.5-flash') }
+    const fallbacks = { openai: env('OPENAI_FALLBACK_MODEL'), gemini: env('GEMINI_FALLBACK_MODEL', 'gemini-3.5-flash-lite') }
     const asked = env('AI_PROVIDER').toLowerCase()
     const provider = asked in keys ? asked : Object.keys(keys).find((p) => keys[p]) || 'anthropic'
     // The Anthropic SDK reads ANTHROPIC_API_KEY itself; the others get their key passed in.

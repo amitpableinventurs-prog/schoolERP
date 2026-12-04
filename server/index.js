@@ -9,6 +9,7 @@ import { connectDatabase, initTenant } from './db.js'
 import { moduleGate, requireAuth } from './auth.js'
 import { startScheduler } from './automation.js'
 import { aiEnabled } from './ai.js'
+import { setAgentApp } from './api-agent.js'
 import coreRoutes from './routes/core.js'
 import academicRoutes from './routes/academics.js'
 import examRoutes from './routes/exams.js'
@@ -41,6 +42,8 @@ import { hasModule } from '../shared/modules.js'
 
 const desktop = config.mode === 'desktop'
 const app = express()
+// The AI assistant reads through this same app, as the logged-in user.
+setAgentApp(app)
 
 // Only trust X-Forwarded-For from a proxy on this machine (Vite in dev, nginx/Apache in production).
 app.set('trust proxy', 'loopback')

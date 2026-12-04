@@ -11,6 +11,28 @@ import { flatLinks, menuFor, QUICK_ADD } from '../lib/modules.js'
 import { PORTALS, portalOfRole } from '../lib/portals.js'
 import { hasModule } from '../../shared/modules.js'
 import { Avatar, ErrorBoundary, Field, Loading, Modal, PasswordInput, useAction, useApi } from './ui.jsx'
+import { AssistantProvider, useAssistant } from '../lib/assistant.jsx'
+import { AssistantPopup } from './AssistantChat.jsx'
+
+// The robot button: opens the assistant chat over the current page.
+function AssistantButton() {
+  const [open, setOpen] = useState(false)
+  const { busy } = useAssistant()
+  return (
+    <>
+      {open && <AssistantPopup onClose={() => setOpen(false)} />}
+      <button
+        className={`ai-fab ${busy ? 'is-busy' : ''}`}
+        onClick={() => setOpen((v) => !v)}
+        aria-label={open ? 'Close the AI assistant' : 'Ask the AI assistant'}
+        title={open ? 'Close the AI assistant' : 'Ask the AI assistant'}
+        aria-expanded={open}
+      >
+        <Bot size={26} />
+      </button>
+    </>
+  )
+}
 
 const PORTAL_MENU = [
   { title: 'My Campus', items: [
@@ -333,7 +355,8 @@ export default function Layout() {
   // leaving the site, which on a phone app looks like the app closing.
   const goBack = () => navigate(location.key === 'default' || window.history.length <= 1 ? '/' : -1)
 
-  return (
+  const assistantOn = isStaff && can(user, 'assistant')
+  const app = (
     <div className={`app ${collapsed ? 'collapsed' : ''}`} data-portal={portal.key}>
       <aside className={`sidebar ${open ? 'open' : ''}`}>
         <Link to="/" className="brand" onClick={closeMobile}>
@@ -435,11 +458,11 @@ export default function Layout() {
           </ErrorBoundary>
         </main>
       </div>
-      {isStaff && can(user, 'assistant') && pathname !== '/assistant' && (
-        <Link to="/assistant" className="ai-fab" aria-label="Ask the AI assistant" title="Ask the AI assistant"><Bot size={26} /></Link>
-      )}
+      {assistantOn && pathname !== '/assistant' && <AssistantButton />}
       {pwd && <PasswordModal onClose={() => setPwd(false)} />}
       {palette && <CommandPalette links={links} onClose={() => setPalette(false)} />}
     </div>
   )
+  // One assistant conversation for all staff pages (popup and the AI Assistant page).
+  return assistantOn ? <AssistantProvider>{app}</AssistantProvider> : app
 }

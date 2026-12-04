@@ -2,10 +2,11 @@ import Anthropic from '@anthropic-ai/sdk'
 import { betaZodOutputFormat, betaZodTool } from '@anthropic-ai/sdk/helpers/beta/zod'
 import { z } from 'zod'
 import { config } from './config.js'
-import { Batch, Exam, FeeInstallment, Lead, Mark, Student, TimetableSlot } from './models.js'
-import { atRiskStudents, attendanceSummary, dashboardStats, feeSummaryByStudent, getSettings, installmentStatus, scoreLead } from './insights.js'
-import { escapeRegex, httpError, ymd } from './util.js'
+import { httpError, ymd } from './util.js'
 import { createCompatClient } from './llm.js'
+import { areaSummary, readMap } from './api-catalog.js'
+import { apiRead, forwardHeaders, makeApiTools } from './api-agent.js'
+import { createLangChainAgent } from './langchain-agent.js'
 
 // One provider at a time (AI_PROVIDER in .env): Claude through the Anthropic SDK,
 // OpenAI and Gemini through their OpenAI-compatible Chat Completions API.
@@ -14,6 +15,8 @@ export const aiProvider = config.ai.provider
 const MODEL = config.ai.model
 const client = aiEnabled && aiProvider === 'anthropic' ? new Anthropic() : null
 const compat = aiEnabled && aiProvider !== 'anthropic' ? createCompatClient({ provider: aiProvider, apiKey: config.ai.apiKey, model: MODEL, fallbackModel: config.ai.fallbackModel }) : null
+// The assistant's agent loop runs on LangChain when the provider is Gemini.
+const langchain = aiEnabled && aiProvider === 'gemini' ? createLangChainAgent({ apiKey: config.ai.apiKey, model: MODEL, fallbackModel: config.ai.fallbackModel }) : null
 
 // If the model declines a request, the API retries it on a fallback model chosen
 // by refusal category. Set AI_FALLBACKS=off in .env to disable.
@@ -91,198 +94,39 @@ async function plainText({ system, prompt, effort = 'low' }) {
   })
 }
 
-const json = (value) => JSON.stringify(value)
+/* ───────────────────────── Assistant (works through the ERP API) ───────────────────────── */
 
-/* ───────────────────────── Assistant tools (read-only) ───────────────────────── */
+// The assistant never reads the database: it looks up endpoints in the API
+// catalogue, reads with GET as the user, and proposes changes the user confirms
+// on screen (see api-agent.js). `req` is the user's own /ai/chat request.
+// options: onEvent (live steps / tokens for the streaming chat), signal (the user left),
+// page ({ path, title } of the screen the user is on).
+export async function assistantChat(history, req, { onEvent, signal, page } = {}) {
+  const user = req.user
+  const where = page?.path
+    ? `\n- The user is on the screen "${String(page.title || '').slice(0, 80)}" (${String(page.path).slice(0, 120)}). "This student / this page / yahan" means that screen; a 24-character id in that path is the id of the record shown.`
+    : ''
+  const headers = forwardHeaders(req)
+  const settings = (await apiRead(headers, '/settings')) || {}
+  const wings = user.wings?.length ? user.wings : null
+  const system = `You are the AI assistant inside the ERP of "${settings.instituteName || 'the institute'}", which runs a school, a college and coaching batches. You help ${user.name} (role: ${user.role}) with the whole system: students, admissions (leads), attendance, fees, exams, online tests, timetable, LMS, notices, calendar, library, transport, payroll, finance, certificates, biometric attendance, automation and more.
 
-// Tools are built per request with the user's wing scope (see scope.js). Each is
-// { name, description, inputSchema (zod), run }; wrapped with betaZodTool for Claude.
-const tool = (definition) => definition
+How you work:
+- You see the ERP only through its REST API, as this user. Areas you can use: ${areaSummary(user)}.
+- To read data, pick the endpoint from the READ MAP below and call api_get straight away (no lookup needed). Use find_endpoints only for changes (to see body fields) or when nothing in the map fits. Never invent names, ids or numbers; if the data isn't there, say so. If an endpoint answers 403, the user lacks access: say so.
+- Ask for all the reads you need at once: several api_get calls in the same turn run in parallel. For overview questions start with /dashboard.
+- Lists come with _id values; use them for /…/:id paths. Look up ids (student, batch, installment, staff…) with api_get before using them.
+- To change anything, call propose_change. Nothing is changed until the user presses Confirm under your answer, so never claim a change is done; say what will happen and ask them to confirm. Before proposing, check the needed body fields with find_endpoints and fill them from real data. Propose only what the user asked for, and never add facts, dates or sentences they did not give (polishing the wording is fine).
+- If several dependent changes are needed (e.g. create something, then use its new id), propose the first one and say what comes next after they confirm.
+- Messages may contain lines like "[Action … confirmed and done: …]" or "[… cancelled …]": that is what happened to earlier proposals.
+- Reply in the language and script the user writes in: English → English; Hinglish (Hindi in English letters) → Hinglish in English letters, never Devanagari; Hindi in Devanagari → Hindi.
+- Prefer one call that returns the whole list (lists come complete unless they end with "… more not shown"), and add up totals yourself, instead of calling an endpoint once per batch. For any total, count, average or ranking use api_totals (the server adds up exactly, e.g. group_by "student", sum "balance"); never add numbers up yourself, and copy its numbers as they are. Be short and practical: small markdown tables or bullet lists, amounts in ₹ with Indian digit grouping (₹1,25,000).
+- Drafted WhatsApp/SMS messages for parents or students: polite, under 60 words, signed with the institute name.
+- ${wings ? `This user only manages the ${wings.join(' and ')} wing(s); the API only returns that data, so do not claim institute-wide numbers.` : 'This user can see the whole institute.'}
+${settings.academicYear ? `Academic year: ${settings.academicYear}. ` : ''}${settings.attendanceThreshold ? `Attendance threshold: ${settings.attendanceThreshold}%. ` : ''}Today's date is ${ymd()}.${where}
 
-function makeAssistantTools(scope) {
-  const all = scope.all
-  const inBatches = all ? {} : { batch: { $in: scope.batchIds } }
-  const findBatchId = async (name) => {
-    if (!name) return undefined
-    const batch = await Batch.findOne({ name: new RegExp(escapeRegex(name), 'i'), ...(all ? {} : { type: { $in: scope.wings } }) }).lean()
-    return batch?._id
-  }
-  const batchOr = async (name) => {
-    const id = await findBatchId(name)
-    return id ? { batch: id } : inBatches
-  }
-
-  return [
-    tool({
-      name: 'get_overview',
-      description: 'Institute-wide numbers: active students by type (school/college/coaching), staff, today\'s attendance, fee collection this month, outstanding and overdue fees, lead pipeline and 6-month collection trend.',
-      inputSchema: z.object({}),
-      run: async () => json(await dashboardStats(scope)),
-    }),
-    tool({
-      name: 'list_batches',
-      description: 'All classes, college courses and coaching batches with type, subjects, timing, fee and student count.',
-      inputSchema: z.object({}),
-      run: async () => {
-        const [batches, counts] = await Promise.all([
-          Batch.find(all ? {} : { type: { $in: scope.wings } }).populate('classTeacher', 'name').lean(),
-          Student.aggregate([{ $match: { status: 'active' } }, { $group: { _id: '$batch', n: { $sum: 1 } } }]),
-        ])
-        const countMap = Object.fromEntries(counts.map((c) => [String(c._id), c.n]))
-        return json(batches.map((b) => ({ id: b._id, name: b.name, type: b.type, program: b.program, subjects: b.subjects, timing: b.timing, fee: b.fee, classTeacher: b.classTeacher?.name, students: countMap[String(b._id)] || 0, status: b.status })))
-      },
-    }),
-    tool({
-      name: 'search_students',
-      description: 'Find students by name, admission number or phone, optionally within a batch (partial batch name allowed). Returns at most 25.',
-      inputSchema: z.object({
-        query: z.string().optional().describe('Name, admission number or phone fragment'),
-        batch_name: z.string().optional(),
-      }),
-      run: async ({ query, batch_name }) => {
-        const filter = await batchOr(batch_name)
-        if (query) {
-          const rx = new RegExp(escapeRegex(query), 'i')
-          filter.$or = [{ name: rx }, { admissionNo: rx }, { phone: rx }, { guardianPhone: rx }]
-        }
-        const list = await Student.find(filter).limit(25).populate('batch', 'name type').lean()
-        return json(list.map((s) => ({ id: s._id, admissionNo: s.admissionNo, name: s.name, batch: s.batch?.name, type: s.batch?.type, guardian: s.guardianName, guardianPhone: s.guardianPhone, status: s.status })))
-      },
-    }),
-    tool({
-      name: 'get_student_report',
-      description: 'Full report for one student: profile, 30-day attendance, fee balance/overdue, and every exam result.',
-      inputSchema: z.object({ admission_no_or_id: z.string() }),
-      run: async ({ admission_no_or_id: key }) => {
-        const student = /^[a-f0-9]{24}$/i.test(key)
-          ? await Student.findOne({ _id: key, ...inBatches }).populate('batch', 'name type').lean()
-          : await Student.findOne({ admissionNo: new RegExp(`^${escapeRegex(key)}$`, 'i'), ...inBatches }).populate('batch', 'name type').lean()
-        if (!student) return 'No student found with that admission number.'
-        const ids = [student._id]
-        const [att, fees, marks] = await Promise.all([
-          attendanceSummary({ studentIds: ids }),
-          feeSummaryByStudent(ids),
-          Mark.find({ student: student._id }).populate('exam', 'name date').lean(),
-        ])
-        return json({
-          student: { name: student.name, admissionNo: student.admissionNo, batch: student.batch?.name, type: student.batch?.type, guardian: student.guardianName, guardianPhone: student.guardianPhone, status: student.status },
-          attendanceLast30Days: att.get(String(student._id)) || null,
-          fees: fees.get(String(student._id)) || null,
-          exams: marks.map((m) => ({ exam: m.exam?.name, date: m.exam?.date, percent: m.percent, grade: m.grade, rank: m.rank, scores: m.scores })),
-        })
-      },
-    }),
-    tool({
-      name: 'get_fee_dues',
-      description: 'Unpaid fee installments (balance > 0), optionally overdue only and/or for one batch. Returns at most 60 rows, biggest balance first, plus totals.',
-      inputSchema: z.object({ only_overdue: z.boolean().optional(), batch_name: z.string().optional() }),
-      run: async ({ only_overdue, batch_name }) => {
-        const filter = await batchOr(batch_name)
-        const list = await FeeInstallment.find(filter).populate({ path: 'student', select: 'name admissionNo guardianPhone batch', populate: { path: 'batch', select: 'name' } }).lean()
-        const today = ymd()
-        const rows = list
-          .map((i) => ({ ...installmentStatus(i, today), i }))
-          .filter((r) => r.balance > 0 && (!only_overdue || r.status === 'overdue'))
-          .sort((a, b) => b.balance - a.balance)
-        return json({
-          count: rows.length,
-          totalBalance: rows.reduce((s, r) => s + r.balance, 0),
-          rows: rows.slice(0, 60).map((r) => ({ student: r.i.student?.name, admissionNo: r.i.student?.admissionNo, batch: r.i.student?.batch?.name, guardianPhone: r.i.student?.guardianPhone, installment: r.i.title, dueDate: r.i.dueDate, balance: r.balance, status: r.status, daysOverdue: r.daysOverdue })),
-        })
-      },
-    }),
-    tool({
-      name: 'get_attendance_report',
-      description: 'Attendance percentage per batch over the last N days and the students below the institute threshold.',
-      inputSchema: z.object({ days: z.number().int().optional().describe('Default 30'), batch_name: z.string().optional() }),
-      run: async ({ days = 30, batch_name }) => {
-        const settings = await getSettings()
-        const batchId = await findBatchId(batch_name)
-        const students = await Student.find({ status: 'active', ...(batchId ? { batch: batchId } : inBatches) }).populate('batch', 'name').lean()
-        const att = await attendanceSummary({ studentIds: students.map((s) => s._id), days })
-        const perBatch = {}
-        const low = []
-        for (const s of students) {
-          const a = att.get(String(s._id))
-          if (!a) continue
-          const b = (perBatch[s.batch?.name] ||= { present: 0, total: 0 })
-          b.present += a.present
-          b.total += a.total
-          if (a.pct < settings.attendanceThreshold) low.push({ name: s.name, admissionNo: s.admissionNo, batch: s.batch?.name, pct: a.pct })
-        }
-        return json({
-          days,
-          threshold: settings.attendanceThreshold,
-          batches: Object.entries(perBatch).map(([name, v]) => ({ batch: name, pct: Math.round((v.present / v.total) * 100) })),
-          belowThreshold: low.sort((a, b) => a.pct - b.pct).slice(0, 40),
-        })
-      },
-    }),
-    tool({
-      name: 'get_at_risk_students',
-      description: 'Early-warning list: students with a risk score from low attendance, falling/low marks and overdue fees, with the reasons.',
-      inputSchema: z.object({ batch_name: z.string().optional() }),
-      run: async ({ batch_name }) => json(await atRiskStudents({ batchId: await findBatchId(batch_name), limit: 30, scope })),
-    }),
-    tool({
-      name: 'get_leads',
-      description: 'Admission enquiries (CRM) with status, conversion score and next follow-up date. Filter by status or "due" for follow-ups due today or earlier.',
-      inputSchema: z.object({ filter: z.enum(['all', 'due', 'new', 'contacted', 'demo', 'visited', 'converted', 'lost']).optional() }),
-      run: async ({ filter = 'all' }) => {
-        const q = filter === 'all' ? {} : filter === 'due' ? { status: { $nin: ['converted', 'lost'] }, nextFollowUp: { $lte: ymd() } } : { status: filter }
-        if (!all) q.type = { $in: scope.wings }
-        const leads = await Lead.find(q).sort({ updatedAt: -1 }).limit(50).lean()
-        return json(leads.map((l) => ({ name: l.name, phone: l.phone, course: l.course, source: l.source, status: l.status, score: scoreLead(l), nextFollowUp: l.nextFollowUp, followUps: l.followUps?.length || 0, lastNote: l.followUps?.at(-1)?.note })))
-      },
-    }),
-    tool({
-      name: 'get_exam_results',
-      description: 'Latest exams with class average, pass count and top 5 students. Optionally for one batch.',
-      inputSchema: z.object({ batch_name: z.string().optional() }),
-      run: async ({ batch_name }) => {
-        const settings = await getSettings()
-        const batchId = await findBatchId(batch_name)
-        const exams = await Exam.find(batchId ? { batch: batchId } : inBatches).sort({ date: -1 }).limit(8).populate('batch', 'name').lean()
-        const out = []
-        for (const exam of exams) {
-          const marks = await Mark.find({ exam: exam._id }).populate('student', 'name admissionNo').sort({ percent: -1 }).lean()
-          if (!marks.length) continue
-          out.push({
-            exam: exam.name, batch: exam.batch?.name, date: exam.date,
-            average: Math.round(marks.reduce((s, m) => s + (m.percent || 0), 0) / marks.length),
-            passed: marks.filter((m) => m.percent >= settings.passPercent).length,
-            students: marks.length,
-            top5: marks.slice(0, 5).map((m) => ({ name: m.student?.name, percent: m.percent, grade: m.grade })),
-          })
-        }
-        return json(out)
-      },
-    }),
-    tool({
-      name: 'get_timetable',
-      description: 'Weekly timetable for a batch (day 1 = Monday).',
-      inputSchema: z.object({ batch_name: z.string() }),
-      run: async ({ batch_name }) => {
-        const batchId = await findBatchId(batch_name)
-        if (!batchId) return 'Batch not found.'
-        const slots = await TimetableSlot.find({ batch: batchId }).populate('teacher', 'name').sort({ day: 1, start: 1 }).lean()
-        return json(slots.map((s) => ({ day: s.day, start: s.start, end: s.end, subject: s.subject, teacher: s.teacher?.name, room: s.room })))
-      },
-    }),
-  ]
-}
-
-export async function assistantChat(history, user, scope = { all: true }) {
-  const settings = await getSettings()
-  const system = `You are the AI assistant inside the ERP of "${settings.instituteName}", an institute that runs a school, a college and coaching batches together. You help ${user.role} staff with students, attendance, fees, exams, online tests, admissions (leads) and day-to-day work.
-
-- Always use the tools to look up facts; never invent names or numbers. If the data isn't there, say so.
-- Reply in the language the user writes in (English, Hindi or Hinglish).
-- Keep answers short and practical: small markdown tables or bullet lists, amounts in ₹ with Indian digit grouping.
-- When asked to draft a message for parents/students (WhatsApp/SMS), keep it polite, under 60 words, and sign it with the institute name.
-- ${scope.all ? 'You can see the whole institute.' : `This user only manages the ${scope.wings.join(' and ')} wing; the tools only return that data, so do not claim institute-wide numbers.`}
-- You can only read data. If the user wants something changed, tell them which screen to use (Students, Fees, Attendance, Leads, Exams, Automation).
-Today's date is ${ymd()}.`
+READ MAP — GET endpoints this user may call (path ?query params — note); ":id" = a record's _id:
+${readMap(user)}`
 
   const messages = history
     .filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
@@ -291,23 +135,35 @@ Today's date is ${ymd()}.`
   if (!messages.length || messages[0].role !== 'user') throw httpError(400, 'Please type a question.')
 
   ensureAI()
-  const tools = makeAssistantTools(scope)
-  if (compat) return (await compat.runTools({ system, messages, tools, maxIterations: 8 })) || 'I could not find an answer. Please try rephrasing.'
-  return callAI(async () => {
-    const final = await client.beta.messages.toolRunner({
-      model: MODEL,
-      max_tokens: 16000,
-      max_iterations: 8,
-      ...FALLBACK,
-      output_config: { effort: 'medium' },
-      system,
-      tools: tools.map((t) => betaZodTool(t)),
-      messages,
+  const { tools, proposals } = makeApiTools({ user, headers })
+  const fallbackReply = 'I could not find an answer. Please try rephrasing.'
+  let reply
+  if (langchain) {
+    reply = await langchain.runTools({ system, messages, tools, maxIterations: 12, onEvent, signal })
+  } else if (compat) {
+    reply = await compat.runTools({ system, messages, tools, maxIterations: 12 })
+  } else {
+    reply = await callAI(async () => {
+      const final = await client.beta.messages.toolRunner({
+        model: MODEL,
+        max_tokens: 16000,
+        max_iterations: 12,
+        ...FALLBACK,
+        output_config: { effort: 'medium' },
+        system,
+        tools: tools.map((t) => betaZodTool(t)),
+        messages,
+      })
+      assertNotRefused(final)
+      return textOf(final)
     })
-    assertNotRefused(final)
-    return textOf(final) || 'I could not find an answer. Please try rephrasing.'
-  })
+  }
+  return {
+    reply: reply || (proposals.length ? 'Please check the change below and press Confirm.' : fallbackReply),
+    actions: proposals,
+  }
 }
+
 
 /* ───────────────────────── Generators ───────────────────────── */
 

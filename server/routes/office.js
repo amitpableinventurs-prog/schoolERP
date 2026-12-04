@@ -276,9 +276,40 @@ router.delete('/outbox', superOnly, asyncHandler(async (req, res) => {
 router.get('/ai/status', staffOnly, (req, res) => res.json({ enabled: aiEnabled, provider: aiProvider }))
 
 router.post('/ai/chat', staffOnly, asyncHandler(async (req, res) => {
-  const reply = await assistantChat(Array.isArray(req.body.messages) ? req.body.messages : [], req.user, await scopeOf(req))
-  res.json({ reply })
+  // Works through the ERP's own API as this user; changes come back as proposals to confirm.
+  res.json(await assistantChat(Array.isArray(req.body.messages) ? req.body.messages : [], req, { page: req.body.page }))
 }))
+
+// Same, streamed as it happens: one JSON event per line (steps, answer text as it is
+// written, then { type: 'done', reply, actions } or { type: 'error', error }).
+router.post('/ai/chat/stream', staffOnly, async (req, res) => {
+  res.status(200).set({
+    'Content-Type': 'application/x-ndjson; charset=utf-8',
+    // no-transform: compression and proxies must not hold the stream back.
+    'Cache-Control': 'no-store, no-transform',
+    'X-Accel-Buffering': 'no',
+  })
+  res.flushHeaders()
+  const left = new AbortController()
+  res.on('close', () => {
+    if (!res.writableEnded) left.abort()
+  })
+  const send = (event) => {
+    if (res.writableEnded || left.signal.aborted) return
+    res.write(`${JSON.stringify(event)}\n`)
+    res.flush?.()
+  }
+  try {
+    const result = await assistantChat(Array.isArray(req.body.messages) ? req.body.messages : [], req, { onEvent: send, signal: left.signal, page: req.body.page })
+    send({ type: 'done', ...result })
+  } catch (error) {
+    if (!left.signal.aborted) {
+      if (!error.status) console.error('[ai] chat stream failed:', error)
+      send({ type: 'error', error: error.status ? error.message : 'Something went wrong on our side. Please try again.' })
+    }
+  }
+  res.end()
+})
 
 router.post('/ai/risk-plan/:student', staffOnly, asyncHandler(async (req, res) => {
   await assertStudent(req, req.params.student)

@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { fmtDate } from '../../lib/format.js'
-import { Async, Empty, PageHead, PctBadge, useApi } from '../../components/ui.jsx'
+import { Async, Badge, Empty, PageHead, PctBadge, useApi } from '../../components/ui.jsx'
 import { useScope } from '../../lib/scope.jsx'
 
 export default function MyResults() {
@@ -20,7 +20,7 @@ export default function MyResults() {
                   <td>{fmtDate(exam.date)}</td>
                   <td className="small text-2">{(mark.scores || []).map((s) => `${s.subject}: ${s.absent ? 'AB' : s.marks ?? '—'}`).join(' · ')}</td>
                   <td className="num"><PctBadge value={mark.percent} warnBelow={50} badBelow={35} /></td>
-                  <td>{mark.grade}</td>
+                  <td>{mark.result === 'pending' ? <Badge tone="info" title={`Marks not entered yet: ${(mark.pendingIn || []).join(', ')}`}>Pending</Badge> : mark.grade || '—'}</td>
                   <td className="num">{mark.rank ?? '—'}</td>
                   <td><Link className="btn btn-sm" to={to(`results/${exam._id}`)}>Report card</Link></td>
                 </tr>

@@ -83,6 +83,8 @@ export const Setting = model('Setting', new Schema({
   seal: ref('StoredFile'), // round institute stamp printed beside the last signature
   // Biometric attendance rules (shifts, late / half day, campus locations…); defaults in biometric.js.
   biometric: Schema.Types.Mixed,
+  // Zoom Server-to-Server OAuth app for seminars (zoom.js); the secret is never sent to the browser.
+  zoom: new Schema({ accountId: String, clientId: String, clientSecret: String, hostEmail: String }, { _id: false }),
   migrations: [String], // one-time data migrations already applied
 }, opts))
 
@@ -219,8 +221,10 @@ export const Mark = model('Mark', new Schema({
   percent: Number,
   grade: String,
   gpa: Number,
-  result: { type: String, enum: ['pass', 'fail', 'absent'] },
+  // pending = some papers have no marks yet: no grade or rank until they are entered.
+  result: { type: String, enum: ['pass', 'fail', 'absent', 'pending'] },
   failedIn: [String],
+  pendingIn: [String], // papers with no marks entered yet
   rank: Number,
   remark: String,
 }, opts).index({ exam: 1, student: 1 }, { unique: true }))
@@ -600,6 +604,33 @@ export const Banner = model('Banner', new Schema({
   endDate: String,
   createdBy: String,
 }, opts))
+
+/* ── Seminars & live classes (online on Zoom / any link, or in a hall) ── */
+
+export const Seminar = model('Seminar', new Schema({
+  title: { type: String, required: true, trim: true },
+  description: String,
+  speaker: String, // name and designation of the guest / teacher
+  date: { type: String, required: true }, // YYYY-MM-DD
+  start: { type: String, required: true }, // HH:MM (institute time)
+  durationMin: { type: Number, default: 60 },
+  // Who it is for: everyone, students (and their parents), parents only or staff only;
+  // narrowed to one wing or to some classes.
+  audience: { type: String, enum: ['all', 'students', 'parents', 'staff'], default: 'students' },
+  wing: { type: String, enum: INSTITUTION_TYPES },
+  batches: [ref('Batch')],
+  mode: { type: String, enum: ['zoom', 'link', 'offline'], default: 'zoom' },
+  joinUrl: String, // Zoom join link, or any other meeting link
+  startUrl: String, // Zoom host link (staff only)
+  meetingId: String,
+  passcode: String,
+  venue: String, // offline: hall / room
+  record: { type: Boolean, default: false }, // Zoom cloud recording (paid Zoom plans)
+  recordingUrl: String, // shared after the seminar
+  status: { type: String, enum: ['scheduled', 'cancelled'], default: 'scheduled' },
+  registrations: [new Schema({ student: ref('Student'), name: String, at: { type: Date, default: Date.now } }, { _id: false })],
+  createdBy: String,
+}, opts).index({ date: 1 }))
 
 /* ── Library (books, issue / return, fines) ── */
 

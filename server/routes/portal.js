@@ -16,6 +16,7 @@ import { config } from '../config.js'
 import { certificateData } from './certificates.js'
 import { activeBanners, monthRange, studentCalendar } from './campus.js'
 import { booksWithStock, bookSearch, myLibrary } from './library.js'
+import { studentSeminars, toggleRegistration } from './seminars.js'
 import { addDays, asyncHandler, httpError, ymd } from '../util.js'
 
 export const loadStudent = (id) => Student.findById(id).populate({ path: 'batch', populate: { path: 'classTeacher', select: 'name' } }).lean()
@@ -327,6 +328,14 @@ views.put('/profile', asyncHandler(async (req, res) => {
 views.get('/calendar', asyncHandler(async (req, res) => {
   const { month, from, to } = monthRange(req.query.month)
   res.json({ month, items: await studentCalendar({ from, to, student: req.student, audiences: audiencesFor(req.user.role) }) })
+}))
+
+views.get('/seminars', asyncHandler(async (req, res) => {
+  res.json(await studentSeminars(req.student, req.user.role))
+}))
+
+views.post('/seminars/:id/register', asyncHandler(async (req, res) => {
+  res.json(await toggleRegistration(req.student, req.params.id, req.user.role))
 }))
 
 views.get('/banners', asyncHandler(async (req, res) => {

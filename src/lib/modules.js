@@ -2,7 +2,7 @@ import {
   Activity, Award, BookOpen, BookText, Bot, Bus, CalendarCheck, CalendarDays, CalendarRange, FileStack, GalleryHorizontal, IdCard, KeyRound, Library, Scale, CalendarX2, ChartPie, ClipboardCheck, ClipboardList, Contact, FileQuestion, FileText,
   GraduationCap, HandCoins, IndianRupee, LayoutDashboard, Layers, Map, Megaphone, MessageCircleQuestion, Monitor, MonitorPlay, Navigation, Receipt, Route as RouteIcon,
   Settings, ScrollText, ShieldAlert, ShieldCheck, SlidersHorizontal, Timer, UserCog, Users, Wallet, Workflow,
-  Fingerprint, Cpu, ScanFace, ListChecks, Settings2, UserCheck, CalendarClock,
+  Fingerprint, Cpu, ScanFace, ListChecks, Settings2, UserCheck, CalendarClock, Video,
 } from 'lucide-react'
 import { can } from './auth.jsx'
 
@@ -45,6 +45,7 @@ const M = {
   tests: { to: '/tests', label: 'Online Tests', icon: Timer, section: 'tests', cat: 'Academics', color: 'violet' },
   papers: { to: '/papers', label: 'Question Papers', icon: FileQuestion, section: 'papers', ai: true, cat: 'Academics', color: 'orange' },
   lms: { to: '/lms', label: 'Courses (LMS)', icon: MonitorPlay, section: 'lms', cat: 'Academics', color: 'red' },
+  seminars: { to: '/seminars', label: 'Seminars & Live Classes', icon: Video, section: 'seminars', cat: 'Academics', color: 'blue' },
   assignments: { to: '/assignments', label: 'Assignments', icon: ClipboardList, section: 'assignments', cat: 'Academics', color: 'indigo' },
   transport: { to: '/transport', label: 'Transport Dashboard', icon: Bus, section: 'transport', end: true, cat: 'Operations', color: 'orange' },
   transportLive: { to: '/transport/live', label: 'Live Bus Tracking', icon: Navigation, section: 'transport', cat: 'Operations', color: 'green' },
@@ -75,7 +76,7 @@ export const STAFF_MENU = [
     { label: 'Student Information', icon: Users, children: [M.students, M.batches, M.leaves, M.resetRequests] },
     { label: 'Academics', icon: GraduationCap, children: [M.attendance, M.timetable, M.calendar, M.materials, M.library, M.doubts] },
     { label: 'Examination', icon: CalendarCheck, children: [M.examSchedule, M.exams, M.tests, M.papers, M.grades, M.termReport, M.admitCards] },
-    { label: 'Learning (LMS)', icon: MonitorPlay, children: [M.lms, M.assignments] },
+    { label: 'Learning (LMS)', icon: MonitorPlay, children: [M.lms, M.assignments, M.seminars] },
     { label: 'Certificates', icon: Award, children: [M.certificates, M.certTemplates] },
     { label: 'Transport', icon: Bus, children: [M.transport, M.transportLive, M.vehicles, M.routes, M.transportStudents, M.transportAttendance] },
     { label: 'Biometric Attendance', icon: Fingerprint, children: [M.biometric, M.staffAttendance, M.bioPunches, M.bioPeople, M.bioDevices, M.bioSettings] },

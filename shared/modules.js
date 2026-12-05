@@ -4,7 +4,7 @@
 export const PLATFORM_MODULES = [
   { key: 'academics', label: 'Academics', desc: 'Attendance, timetable, examinations (date sheet, marks, grades, report & admit cards), study material, library, doubts, leaves' },
   { key: 'onlineExams', label: 'Online Exams', desc: 'Online tests and question papers' },
-  { key: 'lms', label: 'LMS', desc: 'Video courses and assignments' },
+  { key: 'lms', label: 'LMS', desc: 'Video courses, assignments and seminars / live classes (Zoom)' },
   { key: 'fees', label: 'Fees & Collection', desc: 'Fee plans, installments, receipts' },
   { key: 'finance', label: 'Finance', desc: 'Income, expenses and finance overview' },
   { key: 'payroll', label: 'Payroll', desc: 'Salary structures, payslips, advances' },
@@ -22,7 +22,7 @@ export const moduleLabel = (key) => PLATFORM_MODULES.find((m) => m.key === key)?
 export const SECTION_MODULE = {
   attendance: 'academics', timetable: 'academics', exams: 'academics', materials: 'academics', doubts: 'academics', leaves: 'academics', library: 'academics',
   tests: 'onlineExams', papers: 'onlineExams',
-  lms: 'lms', assignments: 'lms',
+  lms: 'lms', assignments: 'lms', seminars: 'lms',
   fees: 'fees',
   finance: 'finance',
   payroll: 'payroll', myPayslips: 'payroll',
@@ -38,7 +38,7 @@ export const SECTION_MODULE = {
 const API_MODULE = {
   attendance: 'academics', timetable: 'academics', exams: 'academics', results: 'academics', 'admit-cards': 'academics', materials: 'academics', doubts: 'academics', leaves: 'academics', library: 'academics',
   tests: 'onlineExams', papers: 'onlineExams',
-  courses: 'lms', assignments: 'lms',
+  courses: 'lms', assignments: 'lms', seminars: 'lms',
   fees: 'fees',
   finance: 'finance',
   payroll: 'payroll',

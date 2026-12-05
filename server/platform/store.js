@@ -77,13 +77,17 @@ export const moduleNames = (mods) => mods.map(moduleLabel).join(', ')
 const cache = new Map() // host → { tenant, until }
 export const clearTenantCache = () => cache.clear()
 
+const isPrivateIp = (host) => /^(10\.\d{1,3}|192\.168|172\.(1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}$/.test(host)
+
 export async function tenantForHost(rawHost) {
   const host = String(rawHost || '').toLowerCase().replace(/\.$/, '')
   const hit = cache.get(host)
   if (hit && hit.until > Date.now()) return hit.tenant
   let tenant = null
   const { hosts, domain } = config.platform
-  if (hosts.includes(host)) {
+  // The server's own address on the school network (192.168.x.x etc.) also serves the
+  // main institute, so attendance machines and phones on the LAN can reach it by IP.
+  if (hosts.includes(host) || isPrivateIp(host)) {
     tenant = await Tenant.findOne({ isMain: true }).lean()
   } else if (host.endsWith(`.${domain}`) && !host.slice(0, -domain.length - 1).includes('.')) {
     tenant = await Tenant.findOne({ code: host.slice(0, -domain.length - 1) }).lean()

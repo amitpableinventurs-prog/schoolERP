@@ -72,13 +72,17 @@ export function BarChart({ data, height = 220, format = String, axisFormat = for
 }
 
 /** Single-series line with optional reference line. data: [{ label, value }] */
-export function LineChart({ data, height = 220, min = 0, max: fixedMax, format = String, reference, referenceLabel, title }) {
+export function LineChart({ data, height = 220, min: floor = 0, max: fixedMax, format = String, reference, referenceLabel, title }) {
   const { ref, tip, show, hide } = useTip()
-  const max = fixedMax ?? niceMax(Math.max(...data.map((d) => d.value), 0))
+  const values = data.map((d) => d.value)
+  // The given min/max are a preferred window; it widens (to a multiple of 10) when the
+  // data falls outside it, so the line never runs off the plot.
+  const min = Math.min(floor, Math.floor(Math.min(...values, floor) / 10) * 10)
+  const max = Math.max(fixedMax ?? niceMax(Math.max(...values, 0)), Math.ceil(Math.max(...values, -Infinity) / 10) * 10)
   const innerW = W - PAD.left - PAD.right
   const innerH = height - PAD.top - PAD.bottom
   const x = (i) => PAD.left + (data.length <= 1 ? innerW / 2 : (i / (data.length - 1)) * innerW)
-  const y = (v) => PAD.top + innerH - ((v - min) / (max - min)) * innerH
+  const y = (v) => PAD.top + innerH - ((Math.min(max, Math.max(min, v)) - min) / (max - min || 1)) * innerH
   const ticks = useMemo(() => Array.from({ length: 5 }, (_, i) => min + ((max - min) * i) / 4), [min, max])
   const path = data.map((d, i) => `${i ? 'L' : 'M'}${x(i)},${y(d.value)}`).join(' ')
   const labelEvery = Math.ceil(data.length / 7)
@@ -107,6 +111,8 @@ export function LineChart({ data, height = 220, min = 0, max: fixedMax, format =
           </g>
         )}
         <path d={path} fill="none" stroke="var(--series-1)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+        {/* With few points, dots show where each reading is. */}
+        {data.length <= 20 && data.map((d, i) => <circle key={`p${i}`} cx={x(i)} cy={y(d.value)} r="3" fill="var(--series-1)" />)}
         {data.map((d, i) => (i % labelEvery === 0 || i === data.length - 1) && (
           <text key={d.label} x={x(i)} y={height - 8} textAnchor="middle">{d.label}</text>
         ))}

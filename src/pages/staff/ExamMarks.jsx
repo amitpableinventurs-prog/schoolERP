@@ -15,7 +15,7 @@ export default function ExamMarks() {
 }
 
 const initialGrid = (rows) => Object.fromEntries(rows.map((row) => [row.student._id, Object.fromEntries((row.mark?.scores || []).map((s) => [s.subject, s.absent ? 'AB' : String(s.marks ?? '')]))]))
-const RESULT = { pass: ['good', 'Pass'], fail: ['bad', 'Fail'], absent: ['warn', 'Absent'] }
+const RESULT = { pass: ['good', 'Pass'], fail: ['bad', 'Fail'], absent: ['warn', 'Absent'], pending: ['info', 'Pending'] }
 const passMarkOf = (s, scale) => s.passMarks ?? Math.ceil((s.maxMarks * (scale?.passPercent ?? 35)) / 100)
 const initialRemarks = (rows) => Object.fromEntries(rows.map((row) => [row.student._id, row.mark?.remark || '']))
 
@@ -108,7 +108,7 @@ function MarksSheet({ id, data, aiEnabled, onSaved }) {
                     })}
                     <td className="num"><PctBadge value={mark?.percent} warnBelow={50} badBelow={35} /></td>
                     <td>{mark?.grade || '—'}</td>
-                    <td>{mark?.result ? <Badge tone={RESULT[mark.result][0]} title={mark.failedIn?.length ? `Below pass marks: ${mark.failedIn.join(', ')}` : undefined}>{RESULT[mark.result][1]}</Badge> : '—'}</td>
+                    <td>{mark?.result ? <Badge tone={RESULT[mark.result][0]} title={mark.pendingIn?.length ? `No marks yet: ${mark.pendingIn.join(', ')}` : mark.failedIn?.length ? `Below pass marks: ${mark.failedIn.join(', ')}` : undefined}>{RESULT[mark.result][1]}</Badge> : '—'}</td>
                     <td className="num">{mark?.rank || '—'}</td>
                     <td style={{ minWidth: 240 }}>
                       <textarea className="textarea small" style={{ minHeight: 38 }} value={remarks[student._id] || ''} onChange={(e) => { setDirty(true); setRemarks({ ...remarks, [student._id]: e.target.value }) }} aria-label={`Remark for ${student.name}`} />

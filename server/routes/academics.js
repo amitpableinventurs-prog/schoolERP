@@ -209,7 +209,7 @@ export async function reportCard(examId, studentId) {
   if (!exam || !student || !mark) throw httpError(404, 'Report card not available.')
   const [settings, count, att, scale] = await Promise.all([
     getSettings(),
-    Mark.countDocuments({ exam: examId, percent: { $ne: null } }),
+    Mark.countDocuments({ exam: examId, rank: { $ne: null } }),
     attendanceSummary({ studentIds: [student._id], days: 90 }),
     scaleForExam(exam),
   ])

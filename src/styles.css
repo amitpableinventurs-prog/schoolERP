@@ -373,6 +373,7 @@ table.table { width: 100%; border-collapse: collapse; }
 .alert-error { background: var(--bad-soft); color: var(--bad-text); }
 .alert-info { background: var(--accent-soft); color: var(--accent-strong); }
 .alert-ai { background: var(--violet-soft); color: var(--violet-text); }
+.alert-success { background: var(--good-soft); color: var(--good-text); }
 
 /* ── Charts ── */
 .chart { position: relative; width: 100%; }

@@ -249,7 +249,11 @@ router.post('/reset-requests/:id/:action', staffOnly, asyncHandler(async (req, r
 
 /* ── Settings & users (admin) ── */
 
-router.get('/settings', staffOnly, asyncHandler(async (req, res) => res.json(await getSettings())))
+router.get('/settings', staffOnly, asyncHandler(async (req, res) => {
+  const { zoom, ...settings } = await getSettings() // Zoom app secret stays on the server
+  void zoom
+  res.json(settings)
+}))
 
 router.put('/settings', superOnly, asyncHandler(async (req, res) => {
   const data = pick(req.body, ['instituteName', 'tagline', 'phone', 'email', 'address', 'academicYear', 'attendanceThreshold', 'passPercent', 'logo', 'libraryLoanDays', 'libraryFinePerDay', 'libraryMaxBooks'])

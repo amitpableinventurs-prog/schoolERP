@@ -44,7 +44,7 @@ export async function attendanceSummary({ studentIds, batchId, days = 30 } = {})
 export async function examSummary(studentIds) {
   const match = studentIds ? { student: { $in: studentIds.map(oid) } } : {}
   const rows = await Mark.aggregate([
-    { $match: { ...match, percent: { $ne: null } } },
+    { $match: { ...match, percent: { $ne: null }, result: { $ne: 'pending' } } },
     { $sort: { createdAt: -1 } },
     { $group: { _id: '$student', percents: { $push: '$percent' } } },
   ])
@@ -205,10 +205,17 @@ export async function dashboardStats(scope = { all: true }) {
   }
   const duesMap = Object.fromEntries(duesByMonth.map((r) => [r._id, r.total]))
 
-  // Attendance % for the last 14 days (days with any record).
+  // Attendance % for the last 14 days a register was taken. A day holding only leave
+  // records (an approved leave, no class marked) is not a school day and would read 0%.
   const trend = await Attendance.aggregate([
-    { $match: { date: { $gte: addDays(today, -20) }, ...inBatches } },
-    { $group: { _id: '$date', present: { $sum: { $cond: [{ $eq: ['$status', 'P'] }, 1, 0] } }, total: { $sum: 1 } } },
+    { $match: { date: { $gte: addDays(today, -30) }, ...inBatches } },
+    { $group: {
+      _id: '$date',
+      present: { $sum: { $cond: [{ $eq: ['$status', 'P'] }, 1, 0] } },
+      marked: { $sum: { $cond: [{ $in: ['$status', ['P', 'A']] }, 1, 0] } },
+      total: { $sum: 1 },
+    } },
+    { $match: { marked: { $gt: 0 } } },
     { $sort: { _id: 1 } },
   ])
 

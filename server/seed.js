@@ -9,6 +9,7 @@ import {
 } from './models.js'
 import { DEFAULT_STUDENT_PASSWORD, ensureParentLogins, recomputeExam, recordPayment } from './services.js'
 import { seedLmsDemo } from './seed-lms.js'
+import { seedMoreDemo } from './seed-more.js'
 import { ensureIndexes, tenantConnection } from './tenancy.js'
 import { addDays, ymd } from './util.js'
 import { config } from './config.js'
@@ -272,6 +273,7 @@ export async function seedDemoData(initialAdmin) {
   await ensureParentLogins()
   await seedLmsDemo()
   await createDemoWingAdmins()
+  await seedMoreDemo()
 
   console.log(`[seed] Done: ${batches.length} batches, ${students.length} students, ${staff.length} staff.`)
 }

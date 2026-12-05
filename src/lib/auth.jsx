@@ -62,6 +62,7 @@ export const ACCESS = {
   settings: [],
   lms: ['teacher'],
   assignments: ['teacher'],
+  seminars: ['teacher', 'counsellor'],
   leaves: ['teacher'],
   transport: ['teacher', 'accountant'],
   transportFees: ['accountant'],

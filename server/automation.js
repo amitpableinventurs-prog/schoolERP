@@ -193,7 +193,8 @@ const runners = {
     const exams = await Exam.find({ published: true }).lean()
     const marks = await Mark.find({ exam: { $in: exams.map((e) => e._id) } }).populate('student').lean()
     const examName = Object.fromEntries(exams.map((e) => [String(e._id), e.name]))
-    return marks.filter((m) => m.student).map((m) => ({
+    // Only finished results: a part-entered one is sent once all its papers are in.
+    return marks.filter((m) => m.student && m.result && m.result !== 'pending').map((m) => ({
       channel: 'whatsapp',
       toName: m.student.guardianName || m.student.name,
       phone: m.student.guardianPhone || m.student.phone,

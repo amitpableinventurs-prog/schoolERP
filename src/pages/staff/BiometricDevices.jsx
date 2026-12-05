@@ -160,20 +160,35 @@ function MachineDetails({ id, onClose, onChanged }) {
   )
 }
 
+// A page opened on this PC (localhost) or by LAN IP: the machine must use the PC's
+// network address and the API's own port, not what the browser shows.
+const isLocalHost = (h) => h === 'localhost' || h === '127.0.0.1' || /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(h)
+
 function SetupGuide() {
-  const https = window.location.protocol === 'https:'
-  const port = window.location.port || (https ? '443' : '80')
+  const local = isLocalHost(window.location.hostname)
+  const info = useApi(local ? '/biometric/connect-info' : null)
+  const https = !local && window.location.protocol === 'https:'
+  const lanIps = info.data?.lanIps || []
+  const host = local ? (lanIps[0] || 'this PC\'s IP address') : window.location.hostname
+  const port = local ? String(info.data?.port || 5188) : window.location.port || (https ? '443' : '80')
   return (
     <div className="card mb">
       <div className="card-head"><h2>Connect an eSSL / ZKTeco machine (free, no software)</h2></div>
       <div className="card-pad">
         <ol className="small text-2" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.9 }}>
-          <li>The machine needs internet (LAN cable or Wi-Fi) and <strong>ADMS / Cloud Server</strong> support - most eSSL (K-series, X990, MB160, uFace) and ZKTeco machines have it.</li>
+          <li>The machine needs a network connection (LAN cable or Wi-Fi) and <strong>ADMS / Cloud Server</strong> support - most eSSL (K-series, X990, MB160, uFace) and ZKTeco machines have it.{local && ' It must be on the same network (router) as this PC.'}</li>
           <li>On the machine: <strong>Menu → Comm. → Cloud Server Setting</strong> (or <em>ADMS</em>).</li>
-          <li>Server address: <code>{window.location.hostname}</code> · Server port: <code>{port}</code> · Enable Domain Name: <strong>ON</strong> · HTTPS: <strong>{https ? 'ON (if the machine offers it)' : 'OFF'}</strong> · Proxy: OFF.</li>
+          <li>Server address: <code>{host}</code> · Server port: <code>{port}</code> · Enable Domain Name: <strong>{local ? 'OFF (it is an IP address)' : 'ON'}</strong> · HTTPS: <strong>{https ? 'ON (if the machine offers it)' : 'OFF'}</strong> · Proxy: OFF.</li>
           <li>Add the machine below with its serial number (or approve it when it shows up as &quot;waiting for approval&quot;).</li>
           <li>Give everyone a machine ID under <Link to="/biometric/people">Enrolment</Link>, press <strong>Send names to machine</strong>, then enrol each finger / face on the machine under that ID.</li>
         </ol>
+        {local && (
+          <p className="small muted" style={{ margin: '10px 0 0' }}>
+            This server runs on this PC{lanIps.length > 1 ? ` (its addresses: ${lanIps.join(', ')} - use the one on the machine's network)` : ''}. Allow port <code>{port}</code> through Windows Firewall
+            (run once as administrator: <code>netsh advfirewall firewall add rule name=&quot;Smart Campus attendance&quot; dir=in action=allow protocol=TCP localport={port}</code>),
+            keep this PC on during school hours, and give it a fixed IP in the router so the address does not change. For machines in other branches, use the live website address instead.
+          </p>
+        )}
         {https && <p className="small muted" style={{ margin: '10px 0 0' }}>Machines without HTTPS must reach this site over plain http (port 80). If your hosting forces https for every address, ask it to allow http for <code>/iclock</code>, or use a machine with HTTPS.</p>}
       </div>
     </div>

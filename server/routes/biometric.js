@@ -1,6 +1,7 @@
 // Biometric attendance for staff and admins: machines and kiosks, enrolment (machine
 // IDs, faces, phones), the punch log, the staff attendance register, and each staff
 // member's own attendance with phone fingerprint punches (WebAuthn + campus geofence).
+import os from 'node:os'
 import { Router } from 'express'
 import jwt from 'jsonwebtoken'
 import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse } from '@simplewebauthn/server'
@@ -87,6 +88,18 @@ function deviceView(d) {
 }
 
 /* ── Settings ── */
+
+// Where a machine on the school network can reach this server: the server's own LAN
+// addresses and the port the API listens on (the machine cannot use "localhost").
+router.get('/biometric/connect-info', manage, (req, res) => {
+  // Virtual adapters (Hyper-V, WSL, VirtualBox, Docker) are not on the school network.
+  const lanIps = Object.entries(os.networkInterfaces())
+    .filter(([name]) => !/vethernet|virtualbox|vmware|wsl|docker|loopback/i.test(name))
+    .flatMap(([, list]) => list || [])
+    .filter((a) => a.family === 'IPv4' && !a.internal && /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(a.address))
+    .map((a) => a.address)
+  res.json({ lanIps, port: config.port, production: config.isProduction })
+})
 
 router.get('/biometric/settings', manage, asyncHandler(async (req, res) => {
   const settings = await bioSettings()

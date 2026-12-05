@@ -25,6 +25,7 @@ import certificateRoutes, { verifyCertificate } from './routes/certificates.js'
 import fileRoutes from './routes/files.js'
 import campusRoutes from './routes/campus.js'
 import libraryRoutes from './routes/library.js'
+import seminarRoutes from './routes/seminars.js'
 import { gpsPublic, gpsStaff } from './routes/gps.js'
 import biometricRoutes from './routes/biometric.js'
 import { admsRoutes, kioskRoutes } from './routes/biometric-public.js'
@@ -141,6 +142,7 @@ app.use('/api', requireAuth, financeRoutes)
 app.use('/api', requireAuth, certificateRoutes)
 app.use('/api', requireAuth, campusRoutes)
 app.use('/api', requireAuth, libraryRoutes)
+app.use('/api', requireAuth, seminarRoutes)
 app.use('/api', requireAuth, biometricRoutes)
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }))
 

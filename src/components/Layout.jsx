@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import {
   ArrowLeft, Award, Bell, BookOpen, Bot, Brain, Bus, CalendarCheck, CalendarDays, CalendarRange, CalendarX2, ChevronDown, ChevronLeft, ClipboardCheck, ClipboardList, Gauge,
   Cloud, CloudOff, GraduationCap, IndianRupee, KeyRound, Library, ListChecks, RefreshCw, LayoutDashboard, LayoutGrid, LogOut, Menu, MonitorPlay, Moon, Plus, Search, Sun, UserRound, Users2,
+  Video,
 } from 'lucide-react'
 import { can, useAuth, WING_LABEL } from '../lib/auth.jsx'
 import { api } from '../lib/api.js'
@@ -46,6 +47,7 @@ const PORTAL_MENU = [
     { to: '/my/tests', label: 'MCQ Tests', icon: ListChecks, mod: 'onlineExams' },
     { to: '/my/assignments', label: 'Homework', icon: ClipboardList, mod: 'lms' },
     { to: '/my/courses', label: 'Courses', icon: MonitorPlay, mod: 'lms' },
+    { to: '/my/seminars', label: 'Seminars & Live Classes', icon: Video, mod: 'lms' },
     { to: '/my/materials', label: 'Study Material', icon: BookOpen, mod: 'academics' },
     { to: '/my/library', label: 'Library', icon: Library, mod: 'academics' },
     { to: '/my/doubts', label: 'AI Tutor & Doubts', icon: Brain, ai: true, mod: 'academics' },
@@ -75,6 +77,7 @@ function parentMenu(user, childId) {
     { to: `${base}/tests`, label: 'MCQ Tests', icon: ListChecks, mod: 'onlineExams' },
     { to: `${base}/assignments`, label: 'Homework', icon: ClipboardList, mod: 'lms' },
     { to: `${base}/courses`, label: 'Courses', icon: MonitorPlay, mod: 'lms' },
+    { to: `${base}/seminars`, label: 'Seminars & Live Classes', icon: Video, mod: 'lms' },
     { to: `${base}/materials`, label: 'Study Material', icon: BookOpen, mod: 'academics' },
     { to: `${base}/library`, label: 'Library', icon: Library, mod: 'academics' },
     { to: `${base}/fees`, label: 'Fees', icon: IndianRupee, mod: 'fees' },

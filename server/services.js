@@ -95,13 +95,14 @@ export async function ensureGradeScales() {
   if (!(await GradeScale.exists({}))) await GradeScale.insertMany(DEFAULT_GRADE_SCALES)
 }
 
-// One-time: exams graded before grade scales existed get scale grades, GPA and pass/fail.
+// One-time: exams graded before grade scales existed get scale grades, GPA and pass/fail;
+// "results-pending" re-grades once more so part-entered results become "pending".
 export async function regradeOldExams() {
   const settings = await getSettings()
-  if (settings.migrations?.includes('grade-scales')) return
+  if (settings.migrations?.includes('results-pending')) return
   await ensureGradeScales()
   for (const exam of await Exam.find({}, '_id').lean()) await recomputeExam(exam._id)
-  await Setting.updateOne({}, { $addToSet: { migrations: 'grade-scales' } })
+  await Setting.updateOne({}, { $addToSet: { migrations: { $each: ['grade-scales', 'results-pending'] } } })
 }
 
 // The exam's own scale, else the default scale of its wing, else the built-in grades.
@@ -128,7 +129,9 @@ export function gradeBand(percent, scale) {
 export const passMarkOf = (subject, scale) => subject.passMarks ?? Math.ceil((subject.maxMarks * (scale?.passPercent ?? 35)) / 100)
 
 // Recalculates totals, percentages, grades, pass/fail and ranks for every student in an exam.
-// An absent paper counts as zero towards the total and fails that paper.
+// An absent paper counts as zero towards the total and fails that paper. A student whose
+// marks are only partly entered is "pending": no grade, result or rank yet, so a part
+// score (e.g. 48/50 in the only paper entered) is never ranked above complete ones.
 export async function recomputeExam(examId) {
   const exam = await Exam.findById(examId).lean()
   const scale = await scaleForExam(exam)
@@ -139,14 +142,17 @@ export async function recomputeExam(examId) {
     m.total = scored.reduce((sum, s) => sum + (s.absent ? 0 : Number(s.marks)), 0)
     m.max = scored.reduce((sum, s) => sum + bySubject[s.subject].maxMarks, 0)
     m.percent = m.max ? Math.round((m.total / m.max) * 1000) / 10 : null
-    const band = gradeBand(m.percent, scale)
+    m.pendingIn = scored.length ? exam.subjects.filter((s) => !scored.some((x) => x.subject === s.name)).map((s) => s.name) : []
+    const pending = m.pendingIn.length > 0
+    const band = pending ? null : gradeBand(m.percent, scale)
     m.grade = band?.grade ?? null
     m.gpa = band?.point ?? null
     m.failedIn = scored.filter((s) => s.absent || Number(s.marks) < passMarkOf(bySubject[s.subject], scale)).map((s) => s.subject)
     const allAbsent = scored.length > 0 && scored.every((s) => s.absent)
-    m.result = !scored.length ? undefined : allAbsent ? 'absent' : m.failedIn.length || m.percent < scale.passPercent ? 'fail' : 'pass'
+    m.result = !scored.length ? undefined : pending ? 'pending' : allAbsent ? 'absent' : m.failedIn.length || m.percent < scale.passPercent ? 'fail' : 'pass'
+    m.rank = undefined
   }
-  const ranked = [...marks].filter((m) => m.percent != null).sort((a, b) => b.percent - a.percent)
+  const ranked = [...marks].filter((m) => m.percent != null && m.result !== 'pending').sort((a, b) => b.percent - a.percent)
   ranked.forEach((m, i) => {
     // Equal percentages share a rank.
     m.rank = i > 0 && ranked[i - 1].percent === m.percent ? ranked[i - 1].rank : i + 1

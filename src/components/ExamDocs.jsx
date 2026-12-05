@@ -1,10 +1,10 @@
 // Printable exam documents: report card, admit card and combined term report.
-import { fmtDate, timeRange, TYPE_LABEL } from '../lib/format.js'
+import { fmtDate, timeRange, TYPE_LABEL, weekday } from '../lib/format.js'
 import { fileUrl } from '../lib/files.js'
 import { Letterhead } from './Documents.jsx'
 
 const R = { textAlign: 'right' }
-const RESULT_LABEL = { pass: 'PASS', fail: 'NEEDS IMPROVEMENT', absent: 'ABSENT' }
+const RESULT_LABEL = { pass: 'PASS', fail: 'NEEDS IMPROVEMENT', absent: 'ABSENT', pending: 'RESULT PENDING' }
 
 function Signatures({ left = 'Class Teacher', middle = 'Parent / Guardian', right = 'Principal / Director' }) {
   return (
@@ -49,8 +49,10 @@ export function ReportCardDoc({ data }) {
       <table>
         <thead><tr><th>Subject</th><th style={R}>Max</th><th style={R}>Pass</th><th style={R}>Obtained</th><th style={R}>%</th></tr></thead>
         <tbody>
-          {scores.filter((s) => bySubject[s.subject]).map((s) => {
+          {/* Every paper of the exam; one with no marks yet shows "Not entered". */}
+          {subjects.map((sub) => scores.find((s) => s.subject === sub.name) || { subject: sub.name, missing: true }).map((s) => {
             const sub = bySubject[s.subject]
+            if (s.missing) return <tr key={s.subject}><td>{s.subject} †</td><td style={R}>{sub.maxMarks}</td><td style={R}>{passMark(sub)}</td><td style={R} colSpan={2}>Not entered</td></tr>
             return (
               <tr key={s.subject}>
                 <td>{s.subject}{mark.failedIn?.includes(s.subject) ? ' *' : ''}</td>
@@ -66,13 +68,14 @@ export function ReportCardDoc({ data }) {
       </table>
       <table>
         <tbody><tr>
-          <th>Grade</th><td>{mark.grade}{band?.remark ? ` (${band.remark})` : ''}</td>
+          <th>Grade</th><td>{mark.grade || '—'}{band?.remark ? ` (${band.remark})` : ''}</td>
           {mark.gpa != null && <><th>Grade point</th><td>{mark.gpa}</td></>}
           <th>Rank</th><td>{mark.rank ?? '—'} of {outOf}</td>
           <th>Result</th><td>{RESULT_LABEL[result] || '—'}</td>
         </tr></tbody>
       </table>
       {mark.failedIn?.length > 0 && <p className="small" style={{ marginTop: 6 }}>* Below pass marks in: {mark.failedIn.join(', ')}</p>}
+      {mark.pendingIn?.length > 0 && <p className="small" style={{ marginTop: 6 }}>† Marks not entered yet: {mark.pendingIn.join(', ')}. Grade, rank and result follow once they are.</p>}
       <div style={{ marginTop: 14 }}>
         <strong>Teacher&apos;s remark</strong>
         <p style={{ marginTop: 4, minHeight: 40 }}>{mark.remark || '—'}</p>
@@ -173,6 +176,35 @@ export function TermReportDoc({ data, row }) {
       <p className="small muted" style={{ marginTop: 6 }}>{subjects.length} subjects. Each subject&apos;s percentage is the weighted average of the exams above; overall is the average of the subjects.</p>
       {scale?.bands?.length > 0 && <GradeKey scale={scale} />}
       <Signatures />
+    </div>
+  )
+}
+
+// One class's date sheet for one exam, as handed to students: date, day, subject, time.
+export function DateSheetDoc({ exam, batch, papers, institute }) {
+  return (
+    <div className="doc">
+      <Letterhead institute={institute} title="Date Sheet" right={<div className="muted">{exam.name}{exam.term ? ` · ${exam.term}` : ''}<br />Session {institute.academicYear}</div>} />
+      <div style={{ fontSize: 15 }}>Class / batch: <strong>{batch?.name || '—'}</strong></div>
+      <table>
+        <thead><tr><th style={{ width: 40 }}>#</th><th>Date</th><th>Day</th><th>Subject</th><th>Time</th><th style={{ textAlign: 'right' }}>Max marks</th><th>Room</th></tr></thead>
+        <tbody>{papers.map((p, i) => (
+          <tr key={p._id || p.name}>
+            <td>{i + 1}</td>
+            <td className="nowrap">{fmtDate(p.date)}</td>
+            <td>{weekday(p.date)}</td>
+            <td><strong>{p.name}</strong></td>
+            <td className="nowrap">{timeRange(p)}</td>
+            <td style={{ textAlign: 'right' }}>{p.maxMarks}</td>
+            <td>{p.room || '—'}</td>
+          </tr>
+        ))}</tbody>
+      </table>
+      <ul className="small" style={{ margin: '12px 0 0', paddingLeft: 18 }}>
+        <li>Reach the exam room 15 minutes before the start time, with your admit card.</li>
+        <li>Mobile phones, smart watches and notes are not allowed in the exam room.</li>
+      </ul>
+      <Signatures left="Class Teacher" middle="Exam Coordinator" right="Principal / Director" />
     </div>
   )
 }

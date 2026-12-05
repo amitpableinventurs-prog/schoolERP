@@ -3,10 +3,10 @@
 // entry stay in academics.js; they call `prepareExam` from here before saving.
 import { Router } from 'express'
 import { allow, staffOnly } from '../auth.js'
-import { Exam, GradeScale, Mark, Staff, Student } from '../models.js'
+import { CalendarEvent, Exam, GradeScale, Mark, Staff, Student } from '../models.js'
 import { attendanceSummary, feeSummaryByStudent, getSettings } from '../insights.js'
 import { ensureGradeScales, gradeBand, recomputeExam, scaleForExam } from '../services.js'
-import { asyncHandler, httpError, pick } from '../util.js'
+import { addDays, asyncHandler, httpError, pick, ymd } from '../util.js'
 import { assertBatch, batchFilter, batchQuery } from '../scope.js'
 
 const router = Router()
@@ -154,8 +154,74 @@ router.get('/exams/schedule', staffOnly, asyncHandler(async (req, res) => {
     }
   }
   rows.sort((a, b) => `${a.paper.date}${a.paper.start || ''}`.localeCompare(`${b.paper.date}${b.paper.start || ''}`) || a.batch.name.localeCompare(b.batch.name))
-  const unscheduled = exams.filter((e) => e.subjects.some((s) => !s.date)).map((e) => ({ _id: e._id, name: e.name, batch: e.batch, missing: e.subjects.filter((s) => !s.date).map((s) => s.name) }))
-  res.json({ rows, unscheduled })
+  const unscheduled = exams.filter((e) => e.subjects.some((s) => !s.date))
+    .map((e) => ({ _id: e._id, name: e.name, type: e.type, term: e.term, date: e.date, batch: e.batch, papers: e.subjects.length, missing: e.subjects.filter((s) => !s.date).map((s) => s.name) }))
+    .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || (a.batch?.name || '').localeCompare(b.batch?.name || ''))
+  res.json({ rows, unscheduled, institute: await getSettings() })
+}))
+
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
+const addMinutes = (time, minutes) => {
+  const total = Math.min(Number(time.slice(0, 2)) * 60 + Number(time.slice(3)) + minutes, 23 * 60 + 59)
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
+}
+// Usual paper length by marks when no end time is given: 25 marks = 1 h, 50 = 2 h, more = 3 h.
+const paperMinutes = (maxMarks) => (maxMarks <= 30 ? 60 : maxMarks <= 50 ? 120 : 180)
+
+// Fills the date sheet of an exam: every paper without a date gets the next free day
+// from `from`, skipping Sundays, holidays on the academic calendar and days the class
+// already has another paper. Papers that already have a date stay as they are.
+// `dryRun` returns the plan without saving it.
+router.post('/exams/:id/auto-schedule', teacher, asyncHandler(async (req, res) => {
+  const exam = await scopedExam(req)
+  await exam.populate('batch', 'name type')
+  const { room, dryRun } = req.body
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(req.body.from || '') ? req.body.from : exam.date || addDays(ymd(), 7)
+  const start = TIME.test(req.body.start || '') ? req.body.start : '10:00'
+  const end = TIME.test(req.body.end || '') ? req.body.end : null
+  if (end && end <= start) throw httpError(422, 'End time must be after the start time.')
+  const gap = Math.max(0, Math.min(Number(req.body.gap) || 0, 7))
+  const skipSundays = req.body.skipSundays !== false
+  const skipHolidays = req.body.skipHolidays !== false
+
+  const todo = exam.subjects.filter((s) => !s.date)
+  if (!todo.length) throw httpError(409, 'Every paper of this exam already has a date.')
+  const until = addDays(from, 120)
+  const [holidays, others] = await Promise.all([
+    skipHolidays ? CalendarEvent.find({
+      type: 'holiday', audience: { $in: ['all', 'students'] }, start: { $lte: until },
+      $and: [{ $or: [{ end: { $gte: from } }, { start: { $gte: from } }] }, { $or: [{ batch: null }, { batch: exam.batch._id }] }, { $or: [{ wing: null }, { wing: exam.batch.type }] }],
+    }, 'start end title').lean() : [],
+    Exam.find({ _id: { $ne: exam._id }, batch: exam.batch._id, 'subjects.date': { $gte: from } }, 'subjects.date').lean(),
+  ])
+  const holidayOn = (day) => holidays.find((h) => h.start <= day && (h.end || h.start) >= day)
+  const busy = new Set([...others.flatMap((e) => e.subjects.map((s) => s.date)), ...exam.subjects.map((s) => s.date)].filter(Boolean))
+  const skipped = []
+  let day = from
+  for (const paper of todo) {
+    for (;;) {
+      if (day > until) throw httpError(422, 'No free day found within 4 months of the start date.')
+      const sunday = new Date(`${day}T00:00:00`).getDay() === 0
+      const holiday = holidayOn(day)
+      if ((skipSundays && sunday) || holiday || busy.has(day)) {
+        if (holiday) skipped.push(`${day}: ${holiday.title}`)
+        day = addDays(day, 1)
+        continue
+      }
+      break
+    }
+    paper.date = day
+    paper.start = paper.start || start
+    paper.end = paper.end || end || addMinutes(paper.start, paperMinutes(paper.maxMarks))
+    if (room?.trim() && !paper.room) paper.room = room.trim()
+    busy.add(day)
+    day = addDays(day, 1 + gap)
+  }
+  const plain = exam.toObject()
+  const data = await prepareExam({ name: exam.name, batch: exam.batch._id, subjects: plain.subjects }, exam._id)
+  if (dryRun) return res.json({ subjects: data.subjects, skipped: [...new Set(skipped)] })
+  await Exam.updateOne({ _id: exam._id }, { subjects: data.subjects, date: data.date })
+  res.json({ ok: true, name: exam.name, scheduled: todo.length, first: data.date, skipped: [...new Set(skipped)] })
 }))
 
 /* ── Admit cards ── */
@@ -203,7 +269,8 @@ router.get('/exams/:id/report-cards', staffOnly, asyncHandler(async (req, res) =
     scaleForExam(exam),
   ])
   marks.sort((a, b) => (a.student.rollNo ?? 9999) - (b.student.rollNo ?? 9999) || a.student.name.localeCompare(b.student.name))
-  res.json(marks.map((mark) => ({ exam, student: mark.student, mark, outOf: marks.length, attendance: att.get(String(mark.student._id)) || null, institute, scale })))
+  const outOf = marks.filter((m) => m.rank != null).length
+  res.json(marks.map((mark) => ({ exam, student: mark.student, mark, outOf, attendance: att.get(String(mark.student._id)) || null, institute, scale })))
 }))
 
 // Combined term result: each subject's percentage is the weighted average over the chosen exams.

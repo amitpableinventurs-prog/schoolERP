@@ -68,6 +68,7 @@ const Staff = {
   Finance: page(() => import('./pages/staff/FinanceOverview.jsx')),
   Ledger: page(() => import('./pages/staff/FinanceLedger.jsx')),
   Calendar: page(() => import('./pages/staff/CalendarPage.jsx')),
+  Seminars: page(() => import('./pages/staff/Seminars.jsx')),
   Banners: page(() => import('./pages/staff/Banners.jsx')),
   Library: page(() => import('./pages/staff/LibraryPage.jsx')),
   ResetRequests: page(() => import('./pages/staff/ResetRequests.jsx')),
@@ -104,6 +105,7 @@ const Portal = {
   Certificate: page(() => import('./pages/portal/MyCertificates.jsx').then((m) => ({ default: m.MyCertificate }))),
   Profile: page(() => import('./pages/portal/MyProfile.jsx')),
   Calendar: page(() => import('./pages/portal/MyCalendar.jsx')),
+  Seminars: page(() => import('./pages/portal/MySeminars.jsx')),
   Library: page(() => import('./pages/portal/MyLibrary.jsx')),
 }
 const Verify = page(() => import('./pages/Verify.jsx'))
@@ -189,6 +191,7 @@ function StaffRoutes() {
         <Route path="finance" element={g('finance', <S.Finance />)} />
         <Route path="finance/ledger" element={g('finance', <S.Ledger />)} />
         <Route path="calendar" element={g('calendar', <S.Calendar />)} />
+        <Route path="seminars" element={g('seminars', <S.Seminars />)} />
         <Route path="banners" element={g('notices', <S.Banners />)} />
         <Route path="library" element={g('library', <S.Library />)} />
         <Route path="reset-requests" element={g('resetRequests', <S.ResetRequests />)} />
@@ -234,6 +237,7 @@ function PortalRoutes() {
         <Route path="my/certificates/:id" element={<P.Certificate />} />
         <Route path="my/profile" element={<P.Profile />} />
         <Route path="my/calendar" element={<P.Calendar />} />
+        <Route path="my/seminars" element={<P.Seminars />} />
         <Route path="my/library" element={<P.Library />} />
         <Route path="*" element={<NotFound />} />
       </Route>
@@ -273,6 +277,7 @@ function ParentRoutes() {
           <Route path="certificates/:id" element={<P.Certificate />} />
           <Route path="profile" element={<P.Profile />} />
           <Route path="calendar" element={<P.Calendar />} />
+          <Route path="seminars" element={<P.Seminars />} />
           <Route path="library" element={<P.Library />} />
         </Route>
         <Route path="*" element={<NotFound />} />

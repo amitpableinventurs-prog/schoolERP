@@ -85,6 +85,13 @@ export const Setting = model('Setting', new Schema({
   biometric: Schema.Types.Mixed,
   // Zoom Server-to-Server OAuth app for seminars (zoom.js); the secret is never sent to the browser.
   zoom: new Schema({ accountId: String, clientId: String, clientSecret: String, hostEmail: String }, { _id: false }),
+  // WhatsApp Business Cloud API (whatsapp.js); the token and app secret never reach the browser.
+  whatsapp: new Schema({
+    phoneNumberId: String, wabaId: String, accessToken: String,
+    template: String, templateLang: String, templateVars: Number, // approved template the messages go out in
+    autoSend: Boolean, // send what the daily rules queue without anyone pressing Send
+    verifyToken: String, appSecret: String, // webhook for delivery receipts
+  }, { _id: false }),
   migrations: [String], // one-time data migrations already applied
 }, opts))
 
@@ -355,8 +362,14 @@ export const Outbox = model('Outbox', new Schema({
   wing: { type: String, enum: INSTITUTION_TYPES }, // which wing the message is about
   // Stops the same reminder from being queued twice for the same day/item.
   dedupeKey: { type: String, unique: true, sparse: true },
-  status: { type: String, enum: ['pending', 'sent', 'skipped'], default: 'pending' },
+  status: { type: String, enum: ['pending', 'sent', 'skipped', 'failed'], default: 'pending' },
   sentAt: Date,
+  // Sent through the WhatsApp Business API (whatsapp.js) rather than opened in WhatsApp by hand.
+  via: { type: String, enum: ['manual', 'api'] },
+  waId: { type: String, index: true, sparse: true }, // Meta's message id, matched by delivery receipts
+  delivery: { type: String, enum: ['accepted', 'sent', 'delivered', 'read', 'failed'] },
+  error: String,
+  sendingAt: Date, // claimed by a send in progress
 }, opts))
 
 export const AutomationLog = model('AutomationLog', new Schema({

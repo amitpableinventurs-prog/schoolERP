@@ -4,6 +4,7 @@ import { Assignment, Attempt, Attendance, AutomationLog, AutomationRule, Batch, 
 import { attendanceSummary, getSettings, installmentStatus } from './insights.js'
 import { addDays, fillTemplate, money, ymd } from './util.js'
 import { config } from './config.js'
+import { autoSendQueued } from './whatsapp.js'
 
 const epochDay = () => Math.floor(Date.now() / 86400000)
 const prettyDate = (s) => new Date(`${s}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
@@ -252,11 +253,17 @@ export async function runRule(key, trigger = 'manual') {
   // Every message is tagged with its wing, so wing admins only see their own in the outbox.
   const wingOfBatch = Object.fromEntries((await Batch.find({}, 'type').lean()).map((b) => [String(b._id), b.type]))
   const ctx = { today: ymd(), settings, institute: settings.instituteName, wingOf: (id) => wingOfBatch[String(id?._id || id)] }
+  const startedAt = new Date()
   const candidates = await runners[key](rule, ctx)
   const queued = await queue(candidates)
-  const summary = queued
+  let summary = queued
     ? `${queued} new message${queued === 1 ? '' : 's'} queued (${candidates.length} matched).`
     : candidates.length ? `${candidates.length} matched, all already queued earlier.` : 'Nothing to send today.'
+  // With automatic sending on, this run's new WhatsApp messages go out through the API now.
+  if (queued) {
+    const sent = await autoSendQueued({ ruleKey: key, createdAt: { $gte: startedAt } }).catch((error) => ({ sent: 0, failed: queued, errors: [error.message] }))
+    if (sent) summary += ` Sent on WhatsApp: ${sent.sent}${sent.failed ? `, failed: ${sent.failed} (${sent.errors[0]})` : ''}.`
+  }
   await AutomationRule.updateOne({ key }, { lastRunAt: new Date(), lastRunDate: ctx.today, lastResult: summary })
   await AutomationLog.create({ ruleKey: key, ruleName: rule.name, queued, summary, trigger })
   return { key, queued, matched: candidates.length, summary }

@@ -46,7 +46,7 @@ const API_MODULE = {
   transport: 'transport', gps: 'transport',
   certificates: 'certificates',
   leads: 'crm',
-  automation: 'automation', outbox: 'automation',
+  automation: 'automation', outbox: 'automation', whatsapp: 'automation',
   ai: 'ai',
 }
 const AI_PATHS = [/^\/notices\/ai-draft/, /^\/papers\/generate/, /^\/tests\/ai-generate/, /^\/practice/]

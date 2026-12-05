@@ -254,7 +254,7 @@ router.get('/outbox', staffOnly, asyncHandler(async (req, res) => {
 router.put('/outbox/:id', staffOnly, asyncHandler(async (req, res) => {
   const status = req.body.status
   if (!['pending', 'sent', 'skipped'].includes(status)) throw httpError(422, 'Unknown status.')
-  const message = await Outbox.findOneAndUpdate({ _id: req.params.id, ...(await wingFilter(req, 'wing')) }, { status, sentAt: status === 'sent' ? new Date() : null }, { returnDocument: 'after' })
+  const message = await Outbox.findOneAndUpdate({ _id: req.params.id, ...(await wingFilter(req, 'wing')) }, { status, sentAt: status === 'sent' ? new Date() : null, ...(status === 'sent' && { via: 'manual', error: '' }) }, { returnDocument: 'after' })
   if (!message) throw httpError(404, 'Message not found.')
   res.json(message)
 }))

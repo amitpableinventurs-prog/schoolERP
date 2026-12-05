@@ -290,7 +290,7 @@ export function Badge({ tone, children, title }) {
 const STATUS_TONE = {
   paid: 'good', due: 'info', overdue: 'bad', active: 'good', inactive: '', passed: 'info', dropped: 'bad',
   new: 'info', contacted: '', demo: 'ai', visited: 'warn', converted: 'good', lost: 'bad',
-  open: 'warn', answered: 'good', draft: '', published: 'good', closed: '', pending: 'warn', sent: 'good', skipped: '',
+  open: 'warn', answered: 'good', draft: '', published: 'good', closed: '', pending: 'warn', sent: 'good', skipped: '', failed: 'bad',
   high: 'bad', medium: 'warn', low: 'info', school: 'info', college: 'ai', coaching: 'warn',
   approved: 'info', income: 'good', expense: 'bad', advance: 'warn', loan: 'ai',
 }

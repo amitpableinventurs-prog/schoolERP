@@ -26,6 +26,7 @@ import fileRoutes from './routes/files.js'
 import campusRoutes from './routes/campus.js'
 import libraryRoutes from './routes/library.js'
 import seminarRoutes from './routes/seminars.js'
+import whatsappRoutes, { whatsappWebhook } from './routes/whatsapp.js'
 import { gpsPublic, gpsStaff } from './routes/gps.js'
 import biometricRoutes from './routes/biometric.js'
 import { admsRoutes, kioskRoutes } from './routes/biometric-public.js'
@@ -92,7 +93,8 @@ try {
   console.warn('[biometric] @vladmandic/face-api is not installed - the face kiosk will not work.')
 }
 // File uploads have their own, larger body limit (see routes/files.js).
-const smallJson = express.json({ limit: '2mb' })
+// The WhatsApp webhook keeps the raw body: Meta's signature is computed over it.
+const smallJson = express.json({ limit: '2mb', verify: (req, res, buf) => { if (req.originalUrl.startsWith('/api/whatsapp/webhook')) req.rawBody = buf } })
 app.use((req, res, next) => (req.path.startsWith('/api/files') ? next() : smallJson(req, res, next)))
 app.use(cookieParser())
 if (desktop) {
@@ -122,6 +124,8 @@ app.get('/api/verify/:serial', (req, res, next) => {
 if (!desktop) app.use('/api/gps', gpsPublic)
 // The face kiosk at the gate (no login; the token in its link identifies the kiosk).
 if (!desktop) app.use('/api/kiosk', kioskRoutes)
+// WhatsApp delivery receipts from Meta (no login; signed with the app secret when one is saved).
+if (!desktop) app.use('/api/whatsapp/webhook', whatsappWebhook)
 
 // Uploaded files: public ones (logo, banners) without login, the rest checked per file.
 app.use('/api/files', fileRoutes)
@@ -143,6 +147,7 @@ app.use('/api', requireAuth, certificateRoutes)
 app.use('/api', requireAuth, campusRoutes)
 app.use('/api', requireAuth, libraryRoutes)
 app.use('/api', requireAuth, seminarRoutes)
+app.use('/api', requireAuth, whatsappRoutes)
 app.use('/api', requireAuth, biometricRoutes)
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }))
 
@@ -150,7 +155,9 @@ app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }))
 if (config.isProduction) {
   app.use('/assets', express.static(path.join(config.paths.dist, 'assets'), { maxAge: '1y', immutable: true }))
   app.use(express.static(config.paths.dist, { index: false, maxAge: '1h' }))
-  app.get(/.*/, (req, res) => res.sendFile(path.join(config.paths.dist, 'index.html')))
+  // `root` keeps the dot-folder check to the file name: an absolute path through a folder
+  // like desktop/.stage would otherwise be refused as a dotfile (404 "Not Found").
+  app.get(/.*/, (req, res) => res.sendFile('index.html', { root: config.paths.dist }))
 }
 
 // eslint-disable-next-line no-unused-vars

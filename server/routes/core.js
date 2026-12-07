@@ -6,7 +6,7 @@ import { crudRouter } from '../crud.js'
 import { config } from '../config.js'
 import { Attendance, Batch, FeeInstallment, Mark, Notice, Payment, Setting, Staff, Student, StoredFile, User } from '../models.js'
 import { atRiskStudents, attendanceSummary, dashboardStats, getSettings, installmentStatus } from '../insights.js'
-import { createFeePlan, createStudentLogin, DEFAULT_PARENT_PASSWORD, DEFAULT_STUDENT_PASSWORD, nextAdmissionNo, parentLoginId, syncParentLogin } from '../services.js'
+import { createFeePlan, createStudentLogin, DEFAULT_PARENT_PASSWORD, DEFAULT_STUDENT_PASSWORD, nextAdmissionNo, parentLoginId, syncParentLogin, unlinkParents } from '../services.js'
 import { asyncHandler, httpError, pick } from '../util.js'
 import { assertBatch, assertStudent, assertWing, batchFilter, mergeWings, scopeOf, wingsListFilter } from '../scope.js'
 import { logActivity } from '../activity.js'
@@ -528,7 +528,7 @@ router.delete('/students/:id', allow(), asyncHandler(async (req, res) => {
   await Promise.all([
     Attendance.deleteMany({ student: student._id }), FeeInstallment.deleteMany({ student: student._id }),
     Mark.deleteMany({ student: student._id }), User.deleteMany({ student: student._id }),
-    User.updateMany({ role: 'parent', children: student._id }, { $pull: { children: student._id } }),
+    unlinkParents(student._id),
   ])
   await student.deleteOne()
   res.json({ ok: true })

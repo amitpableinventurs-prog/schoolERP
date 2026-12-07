@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { api } from './api.js'
 import { hasModule, SECTION_MODULE } from '../../shared/modules.js'
 
@@ -8,10 +8,25 @@ const AuthContext = createContext(null)
 export function AuthProvider({ children }) {
   const [state, setState] = useState({ loading: true, user: null, institute: null, desktop: false, locked: null })
 
-  const refresh = useCallback(() => api.get('/auth/me').then(
-    (data) => setState({ loading: false, user: data.user, institute: data.institute, desktop: Boolean(data.desktop), locked: null }),
-    (error) => setState((s) => ({ ...s, loading: false, user: null, institute: null, locked: error.locked ? error.message : null }))
-  ), [])
+  const retry = useRef(null)
+  const refresh = useCallback(() => {
+    const load = () => api.get('/auth/me').then(
+      (data) => setState({ loading: false, connecting: false, user: data.user, institute: data.institute, desktop: Boolean(data.desktop), locked: null }),
+      (error) => {
+        // Only "not signed in" (401/403) or a locked app ends the session. A server that is
+        // restarting (redeploy) or a dropped connection keeps the user waiting and retries,
+        // instead of sending a signed-in user back to the login page.
+        if (error.locked || (error.status && error.status < 500)) {
+          setState((s) => ({ ...s, loading: false, connecting: false, user: null, institute: null, locked: error.locked ? error.message : null }))
+          return
+        }
+        setState((s) => ({ ...s, loading: true, connecting: true }))
+        clearTimeout(retry.current)
+        retry.current = setTimeout(load, 4000)
+      }
+    )
+    return load()
+  }, [])
 
   useEffect(() => {
     refresh()
@@ -20,6 +35,7 @@ export function AuthProvider({ children }) {
     window.addEventListener('session-expired', onExpired)
     window.addEventListener('app-locked', onLocked)
     return () => {
+      clearTimeout(retry.current)
       window.removeEventListener('session-expired', onExpired)
       window.removeEventListener('app-locked', onLocked)
     }

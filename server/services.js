@@ -187,9 +187,19 @@ export function parentLoginId(phone) {
 
 // Links the student to the parent account for their guardian phone, creating it when needed.
 // Siblings with the same guardian phone share one account.
+// Unlinks a student from parent logins (all, or all but `keepLoginId`). A parent login
+// left with no children is removed, so an old guardian number cannot still sign in.
+export async function unlinkParents(studentId, keepLoginId) {
+  const filter = { role: 'parent', children: studentId, ...(keepLoginId !== undefined && { loginId: { $ne: keepLoginId } }) }
+  const ids = await User.distinct('_id', filter)
+  if (!ids.length) return
+  await User.updateMany({ _id: { $in: ids } }, { $pull: { children: studentId } })
+  await User.deleteMany({ _id: { $in: ids }, role: 'parent', children: { $size: 0 } })
+}
+
 export async function syncParentLogin(student, passwordHash) {
   const loginId = parentLoginId(student.guardianPhone)
-  await User.updateMany({ role: 'parent', children: student._id, loginId: { $ne: loginId } }, { $pull: { children: student._id } })
+  await unlinkParents(student._id, loginId)
   if (!loginId) return null
   const existing = await User.findOne({ loginId })
   if (existing) {

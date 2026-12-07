@@ -322,7 +322,7 @@ function LockScreen({ message }) {
 const isLoginPath = (path) => path === '/login' || Object.values(PORTALS).some((p) => p.login === path)
 
 export default function App() {
-  const { loading, user, locked } = useAuth()
+  const { loading, user, locked, connecting } = useAuth()
   const { pathname, search } = useLocation()
   const portal = user && portalOfRole(user.role)
   useEffect(() => { if (portal) rememberPortal(portal) }, [portal])
@@ -367,7 +367,7 @@ export default function App() {
       </Suspense>
     )
   }
-  if (loading) return <Loading text="Starting…" />
+  if (loading) return <Loading text={connecting ? 'Connecting to the server… (it may be restarting, this page will continue by itself)' : 'Starting…'} />
   if (locked) return <LockScreen message={locked} />
   if (!user) {
     return (

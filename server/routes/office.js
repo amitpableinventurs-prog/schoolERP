@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { allow, staffOnly, superOnly } from '../auth.js'
 import { AutomationLog, AutomationRule, Batch, FeeInstallment, Lead, LEAD_STATUSES, Outbox, Payment, Student } from '../models.js'
 import { atRiskStudents, getSettings, installmentStatus, scoreLead } from '../insights.js'
-import { createFeePlan, createStudentLogin, nextAdmissionNo, recordPayment } from '../services.js'
+import { createFeePlan, createStudentLogin, nextAdmissionNo, recordPayment, syncParentLogin } from '../services.js'
 import { runRule } from '../automation.js'
 import { aiEnabled, aiProvider, assistantChat, leadMessage, riskActionPlan } from '../ai.js'
 import { asyncHandler, escapeRegex, httpError, pick, ymd } from '../util.js'
@@ -197,6 +197,7 @@ router.post('/leads/:id/convert', counsellor, asyncHandler(async (req, res) => {
   })
   await createFeePlan(student, { startDate: ymd() })
   await createStudentLogin(student)
+  await syncParentLogin(student) // the guardian can sign in to the parent portal straight away
   lead.status = 'converted'
   lead.convertedStudent = student._id
   lead.followUps.push({ note: `Admitted to ${batch.name} (${student.admissionNo})`, by: req.user.name })

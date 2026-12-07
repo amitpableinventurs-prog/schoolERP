@@ -172,8 +172,26 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .nav a.sub.active .dot { background: var(--sb-accent); border-color: var(--sb-accent); opacity: 1; }
 .nav .ai-tag { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 99px; background: rgba(139, 124, 246, 0.25); color: #c9c1ff; }
 .main { flex: 1; margin-left: var(--sidebar); min-width: 0; display: flex; flex-direction: column; transition: margin-left 0.2s; }
-.app.collapsed .sidebar { transform: translateX(-100%); }
-.app.collapsed .main { margin-left: 0; }
+/* Collapsed on a wide screen: an icon-only strip; a group's pages open in a panel beside it. */
+@media (min-width: 961px) {
+  .app.collapsed { --sidebar-mini: 68px; }
+  .app.collapsed .sidebar { width: var(--sidebar-mini); }
+  .app.collapsed .main { margin-left: var(--sidebar-mini); }
+  .app.collapsed .brand { justify-content: center; padding: 16px 0 14px; }
+  .app.collapsed .brand > div:last-child, .app.collapsed .side-search, .app.collapsed .child-switch { display: none; }
+  .app.collapsed .sidebar > .nav:not(.nav-flyout) { scrollbar-width: none; }
+  .app.collapsed .sidebar > .nav:not(.nav-flyout) .nav-group { font-size: 0; padding: 0; margin: 8px 16px; border-top: 1px solid var(--sb-line); }
+  .app.collapsed .sidebar > .nav:not(.nav-flyout) > div:first-child .nav-group { display: none; }
+  .app.collapsed .sidebar > .nav:not(.nav-flyout) a, .app.collapsed .sidebar > .nav:not(.nav-flyout) .nav-parent { justify-content: center; padding: 11px 0; position: relative; }
+  .app.collapsed .sidebar > .nav:not(.nav-flyout) :is(.lbl, .chev, .ai-tag) { display: none; }
+  .app.collapsed .sidebar > .nav:not(.nav-flyout) .nav-count { position: absolute; top: 3px; right: 9px; min-width: 16px; padding: 0 4px; font-size: 9.5px; }
+  .app.collapsed .nav-parent.has-active, .app.collapsed .nav-parent.flying { background: var(--sb-active); color: #fff; border-left-color: var(--sb-accent); }
+}
+.nav-flyout {
+  position: fixed; left: calc(var(--sidebar-mini, 68px) + 6px); width: 240px; flex: none; padding: 4px 0 6px; z-index: 60;
+  background: var(--sb-bg); border: 1px solid var(--sb-line); border-radius: 10px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); overflow-y: auto;
+}
+.nav-flyout-title { padding: 10px 16px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--sb-line); color: #fff; font-weight: 650; font-size: 13.5px; }
 .topbar {
   height: 62px; display: flex; align-items: center; gap: 6px; padding: 0 20px; background: var(--surface);
   border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 30; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.04);
@@ -564,7 +582,11 @@ button.ai-fab { cursor: pointer; padding: 0; }
 .doc th { background: #f1f1ee; }
 .doc .doc-head { display: flex; justify-content: space-between; gap: 16px; border-bottom: 2px solid #111; padding-bottom: 12px; margin-bottom: 14px; }
 .doc .muted { color: #666; }
-.doc-stack { display: grid; gap: 18px; }
+.doc-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.doc-stack > .doc { width: 100%; } /* fill the column (centred, max 820px) instead of growing to the table's width */
+/* On a phone a wide document scrolls inside its own box instead of widening the page. */
+@media screen and (max-width: 900px) { .doc { overflow-x: auto; } }
+@media screen and (max-width: 640px) { .doc { padding: 16px; } .doc .doc-head { flex-wrap: wrap; } }
 .admit-top { display: flex; gap: 14px; align-items: stretch; }
 .admit-top table { flex: 1; }
 .admit-photo { width: 110px; min-height: 130px; border: 1px dashed #999; display: grid; place-items: center; text-align: center; font-size: 11px; color: #777; }

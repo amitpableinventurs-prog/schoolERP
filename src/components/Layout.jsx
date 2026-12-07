@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft, Award, Bell, BookOpen, Bot, Brain, Bus, CalendarCheck, CalendarDays, CalendarRange, CalendarX2, ChevronDown, ChevronLeft, ClipboardCheck, ClipboardList, Gauge,
@@ -257,9 +258,9 @@ function CommandPalette({ links, onClose }) {
   )
 }
 
-function SideLink({ item, counts, onNavigate, child }) {
+function SideLink({ item, counts, onNavigate, child, mini }) {
   return (
-    <NavLink to={item.to} end={item.end} onClick={onNavigate} className={child ? 'sub' : undefined}>
+    <NavLink to={item.to} end={item.end} onClick={onNavigate} className={child ? 'sub' : undefined} title={mini ? item.label : undefined}>
       {child ? <span className="dot" /> : <item.icon size={18} />}
       <span className="lbl">{item.label}</span>
       {item.ai && <span className="ai-tag">AI</span>}
@@ -268,7 +269,32 @@ function SideLink({ item, counts, onNavigate, child }) {
   )
 }
 
-function SideGroup({ group, counts, onNavigate }) {
+// Collapsed (icon-only) sidebar: a group's pages open in a panel beside its icon.
+function Flyout({ group, counts, anchor, onClose, onNavigate }) {
+  const ref = useRef(null)
+  useEffect(() => {
+    const onDown = (e) => { if (!ref.current?.contains(e.target) && !anchor.contains(e.target)) onClose() }
+    const onKey = (e) => { if (e.key === 'Escape') onClose() }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey) }
+  }, [anchor, onClose])
+  const rect = anchor.getBoundingClientRect()
+  const height = 46 + group.children.length * 36
+  const top = Math.max(8, Math.min(rect.top, window.innerHeight - height - 8))
+  const sidebar = anchor.closest('.sidebar')
+  return createPortal(
+    <div ref={ref} className="nav nav-flyout" style={{ top, maxHeight: window.innerHeight - top - 8 }} role="menu" aria-label={group.label}>
+      <div className="nav-flyout-title">{group.label}</div>
+      {group.children.map((c) => <SideLink key={c.to} item={c} counts={counts} onNavigate={() => { onClose(); onNavigate?.() }} child />)}
+    </div>,
+    sidebar || document.body,
+  )
+}
+
+function SideGroup({ group, counts, onNavigate, mini }) {
+  const [fly, setFly] = useState(null) // the icon button whose panel is open
+  if (fly && !mini) setFly(null) // sidebar expanded again: drop the panel
   const { pathname } = useLocation()
   const hasActive = group.children.some((c) => (c.end ? pathname === c.to : pathname === c.to || pathname.startsWith(`${c.to}/`)))
   const [open, setOpen] = useState(hasActive)
@@ -278,13 +304,14 @@ function SideGroup({ group, counts, onNavigate }) {
   const total = group.children.reduce((n, c) => n + (c.count ? counts[c.count] || 0 : 0), 0)
   return (
     <div className={`nav-tree ${open ? 'open' : ''}`}>
-      <button className={`nav-parent ${hasActive ? 'has-active' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open}>
+      <button className={`nav-parent ${hasActive ? 'has-active' : ''} ${fly ? 'flying' : ''}`} onClick={(e) => (mini ? setFly(fly ? null : e.currentTarget) : setOpen(!open))} aria-expanded={mini ? Boolean(fly) : open} title={mini ? group.label : undefined}>
         <group.icon size={18} />
         <span className="lbl">{group.label}</span>
         {total > 0 && !open && <span className="nav-count">{total}</span>}
         <ChevronLeft size={15} className="chev" />
       </button>
-      {open && <div className="nav-children">{group.children.map((c) => <SideLink key={c.to} item={c} counts={counts} onNavigate={onNavigate} child />)}</div>}
+      {open && !mini && <div className="nav-children">{group.children.map((c) => <SideLink key={c.to} item={c} counts={counts} onNavigate={onNavigate} child />)}</div>}
+      {mini && fly && <Flyout group={group} counts={counts} anchor={fly} onClose={() => setFly(null)} onNavigate={onNavigate} />}
     </div>
   )
 }
@@ -296,6 +323,15 @@ export default function Layout() {
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const [collapsed, setCollapsed] = useStored('sidebar-collapsed', '')
+  // On wide screens "collapsed" is an icon-only sidebar; on phones the menu slides in instead.
+  const [wide, setWide] = useState(() => window.matchMedia('(min-width: 961px)').matches)
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 961px)')
+    const onChange = () => setWide(mq.matches)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+  const mini = Boolean(collapsed) && wide
   const [pwd, setPwd] = useState(false)
   const [palette, setPalette] = useState(false)
   const [menuQ, setMenuQ] = useState('')
@@ -384,8 +420,8 @@ export default function Layout() {
             <div key={s.title}>
               <div className="nav-group">{s.title}</div>
               {s.items.map((item) => (item.children
-                ? <SideGroup key={item.label} group={item} counts={counts} onNavigate={closeMobile} />
-                : <SideLink key={item.to} item={item} counts={counts} onNavigate={closeMobile} />))}
+                ? <SideGroup key={item.label} group={item} counts={counts} onNavigate={closeMobile} mini={mini} />
+                : <SideLink key={item.to} item={item} counts={counts} onNavigate={closeMobile} mini={mini} />))}
             </div>
           ))}
         </nav>
